@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Player de SoundFont SF2</title>
+<style>
+:root{--bg:#eef1f4;--panel:#fff;--ink:#14202b;--mute:#5d6b78;--line:#cfd7de;--acc:#2a5bd7;--accink:#fff;--key:#fbfcfd;--keyon:#9db9ff;--blk:#1b2630;--blkon:#2a5bd7;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1720;--panel:#17212c;--ink:#e8edf2;--mute:#97a5b3;--line:#2a3846;--acc:#7aa2ff;--accink:#0b1220;--key:#e9eef3;--keyon:#7aa2ff;--blk:#0b1118;--blkon:#7aa2ff;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1720;--panel:#17212c;--ink:#e8edf2;--mute:#97a5b3;--line:#2a3846;--acc:#7aa2ff;--accink:#0b1220;--key:#e9eef3;--keyon:#7aa2ff;--blk:#0b1118;--blkon:#7aa2ff;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:720px;margin:0 auto;padding:16px}
+h1{font-size:1.35rem;margin:4px 0 14px;font-weight:650;letter-spacing:-.01em}
+section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}
+label{display:block;font-size:.85rem;color:var(--mute);margin-bottom:6px}
+select,button,.file{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;min-height:44px}
+select{width:100%}
+button,.file{cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.pri{background:var(--acc);color:var(--accink);border-color:var(--acc);font-weight:600}
+input[type=file]{display:none}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.row+.row,.f{margin-top:12px}
+.st{font-size:.9rem;color:var(--mute);margin:8px 0 0;min-height:1.3em}
+.st.err{color:#c0392b}
+#kbwrap{overflow-x:auto}
+#kb{position:relative;display:flex;height:190px;min-width:560px;touch-action:none;user-select:none;-webkit-user-select:none}
+.w{flex:1;background:var(--key);border:1px solid #8a97a3;border-top:0;border-radius:0 0 6px 6px}
+.w.on{background:var(--keyon)}
+.b{position:absolute;top:0;width:4.4%;height:62%;background:var(--blk);border-radius:0 0 4px 4px;z-index:2}
+.b.on{background:var(--blkon)}
+.oct{display:flex;align-items:center;gap:10px}
+.oct b{min-width:3.5em;text-align:center}
+</style>
+</head>
+<body>
+<main>
+<h1>Player de SoundFont SF2</h1>
+
+<section>
+  <div class="row">
+    <label class="file pri" for="f">Escolher arquivo .sf2</label>
+    <input id="f" type="file" accept=".sf2,audio/*,application/octet-stream">
+    <button id="mb">Conectar controlador MIDI</button>
+  </div>
+  <p class="st" id="fs">Nenhum arquivo carregado.</p>
+  <p class="st" id="ms">MIDI: não conectado.</p>
+</section>
+
+<section>
+  <label for="ps">Instrumento</label>
+  <select id="ps" disabled><option>Carregue um arquivo SF2</option></select>
+  <div class="f">
+    <label for="vol">Volume</label>
+    <input id="vol" type="range" min="0" max="1" step="0.01" value="0.8">
+    <p class="st" id="ls"></p>
+  </div>
+</section>
+
+<section>
+  <div class="row" style="justify-content:space-between;margin-bottom:10px">
+    <span style="color:var(--mute);font-size:.9rem">Teclado de teste</span>
+    <div class="oct"><button id="od" aria-label="Oitava abaixo">−</button><b id="ol">C3</b><button id="ou" aria-label="Oitava acima">+</button></div>
+  </div>
+  <div id="kbwrap"><div id="kb"></div></div>
+</section>
+</main>
+
+<script>
+const $=s=>document.querySelector(s);
+let ctx,master,sf=null,preset=null,midi=null,sustain=false,bend=0,octave=3;
+const active=new Map(),held=new Set(),bufCache=new Map(),keyEls=new Map(),resolved=new Map();
+
+function ensureCtx(){
+  if(!ctx){
+    ctx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});
+    master=ctx.createGain();master.gain.value=+$('#vol').value;
+    master.connect(ctx.destination);
+    showLatency();
+  }
+  if(ctx.state!=='running')ctx.resume();
+}
+$('#vol').oninput=e=>{if(master)master.gain.value=+e.target.value};
+function showLatency(){
+  const b=Math.round((ctx.baseLatency||0)*1000),o=Math.round((ctx.outputLatency||0)*1000);
+  $('#ls').textContent='Latência do áudio: base '+b+' ms'+(o?', saída '+o+' ms':'')+'.';
+}
+
+/* ---------- Leitor de SF2 ---------- */
+function parseSF2(buf){
+  const dv=new DataView(buf);
+  const str=(o,n)=>{let s='';for(let i=0;i<n;i++){const c=dv.getUint8(o+i);if(!c)break;s+=String.fromCharCode(c)}return s};
+  if(buf.byteLength<12||str(0,4)!=='RIFF'||str(8,4)!=='sfbk')throw new Error('Este arquivo não é um SF2 válido.');
+  const ch={};let smplOff=0,major=2;
+  let p=12;
+  while(p<buf.byteLength-8){
+    const id=str(p,4),sz=dv.getUint32(p+4,true);
+    if(id==='LIST'){
+      const type=str(p+8,4),end=p+8+sz;let q=p+12;
+      while(q<end-7){
+        const cid=str(q,4),csz=dv.getUint32(q+4,true);
+        if(cid==='smpl')smplOff=q+8;
+        else if(cid==='ifil'&&type==='INFO')major=dv.getUint16(q+8,true);
+        else if(type==='pdta')ch[cid]=[q+8,csz];
+        q+=8+csz+(csz&1);
+      }
+    }
+    p+=8+sz+(sz&1);
+  }
+  if(major>=3)throw new Error('Arquivos SF3 (comprimidos) ainda não são suportados. Use um .sf2.');
+  if(!smplOff||!ch.phdr)throw new Error('O arquivo SF2 está incompleto ou corrompido.');
+  const rec=(n,size,fn)=>{const [o,l]=ch[n];const a=[];for(let i=0;i<Math.floor(l/size);i++)a.push(fn(o+i*size));return a};
+  const gen=o=>{const op=dv.getUint16(o,true);let v;
+    if(op===43||op===44)v=[dv.getUint8(o+2),dv.getUint8(o+3)];
+    else if(op===41||op===53||op===54)v=dv.getUint16(o+2,true);
+    else v=dv.getInt16(o+2,true);
+    return [op,v]};
+  const phdr=rec('phdr',38,o=>({name:str(o,20),preset:dv.getUint16(o+20,true),bank:dv.getUint16(o+22,true),bag:dv.getUint16(o+24,true)}));
+  const pbag=rec('pbag',4,o=>dv.getUint16(o,true));
+  const pgen=rec('pgen',4,gen);
+  const inst=rec('inst',22,o=>({bag:dv.getUint16(o+20,true)}));
+  const ibag=rec('ibag',4,o=>dv.getUint16(o,true));
+  const igen=rec('igen',4,gen);
+  const shdr=rec('shdr',46,o=>({start:dv.getUint32(o+20,true),end:dv.getUint32(o+24,true),sl:dv.getUint32(o+28,true),el:dv.getUint32(o+32,true),rate:dv.getUint32(o+36,true)||44100,pitch:dv.getUint8(o+40),corr:dv.getInt8(o+41)}));
+  return {buf,smplOff,phdr,pbag,pgen,inst,ibag,igen,shdr};
+}
+
+function zonesOf(bags,gens,b0,b1){
+  const out=[];
+  for(let b=b0;b<b1;b++){const g={};for(let i=bags[b];i<bags[b+1];i++)g[gens[i][0]]=gens[i][1];out.push(g)}
+  return out;
+}
+const inter=(a,b)=>[Math.max(a[0],b[0]),Math.min(a[1],b[1])];
+
+function resolvePreset(pi){
+  if(resolved.has(pi))return resolved.get(pi);
+  const {phdr,pbag,pgen,inst,ibag,igen,shdr}=sf,zones=[];
+  let pglob={};
+  zonesOf(pbag,pgen,phdr[pi].bag,phdr[pi+1].bag).forEach((z,k)=>{
+    if(z[41]===undefined){if(k===0)pglob=z;return}
+    const pg={...pglob,...z},ii=z[41];
+    let iglob={};
+    zonesOf(ibag,igen,inst[ii].bag,inst[ii+1].bag).forEach((y,j)=>{
+      if(y[53]===undefined){if(j===0)iglob=y;return}
+      const ig={...iglob,...y};
+      const kr=inter(ig[43]||[0,127],pg[43]||[0,127]),vr=inter(ig[44]||[0,127],pg[44]||[0,127]);
+      if(kr[0]>kr[1]||vr[0]>vr[1])return;
+      zones.push({kr,vr,ig,sample:shdr[ig[53]],tc:(op,def)=>(ig[op]??def)+(pg[op]??0)});
+    });
+  });
+  resolved.set(pi,zones);
+  return zones;
+}
+
+function sampleBuffer(s){
+  let b=bufCache.get(s);if(b)return b;
+  const len=s.end-s.start;
+  const a=new Int16Array(sf.buf,sf.smplOff+s.start*2,len);
+  b=ctx.createBuffer(1,len,Math.min(96000,Math.max(8000,s.rate)));
+  const d=b.getChannelData(0);
+  for(let i=0;i<len;i++)d[i]=a[i]/32768;
+  bufCache.set(s,b);return b;
+}
+
+/* ---------- Síntese ---------- */
+function noteOn(key,vel){
+  if(!preset)return;
+  ensureCtx();noteOff(key,true);
+  const now=ctx.currentTime,vs=[];
+  for(const z of preset){
+    if(key<z.kr[0]||key>z.kr[1]||vel<z.vr[0]||vel>z.vr[1])continue;
+    const s=z.sample;if(!s||s.end-s.start<2)continue;
+    const src=ctx.createBufferSource();src.buffer=sampleBuffer(s);
+    const root=(z.ig[58]!==undefined&&z.ig[58]>=0)?z.ig[58]:(s.pitch===255?60:s.pitch);
+    const base=(key-root)*100+z.tc(51,0)*100+z.tc(52,0)+s.corr;
+    src.detune.value=base+bend;
+    const mode=(z.ig[54]||0)&3;
+    if(mode===1||mode===3){src.loop=true;src.loopStart=(s.sl-s.start)/s.rate;src.loopEnd=(s.el-s.start)/s.rate}
+    const peak=Math.pow(10,-Math.max(0,z.tc(48,0))/200)*Math.pow(vel/127,2)*0.35;
+    const A=Math.max(0.003,Math.pow(2,z.tc(34,-12000)/1200)),D=Math.max(0.001,Math.pow(2,z.tc(36,-12000)/1200));
+    const sus=Math.pow(10,-Math.min(1440,Math.max(0,z.tc(37,0)))/200);
+    const R=Math.min(4,Math.max(0.02,Math.pow(2,z.tc(38,-12000)/1200)));
+    const g=ctx.createGain();
+    g.gain.setValueAtTime(0,now);
+    g.gain.linearRampToValueAtTime(peak,now+A);
+    g.gain.setTargetAtTime(peak*sus,now+A,D/3);
+    const pv=Math.max(-1,Math.min(1,z.tc(17,0)/500));
+    let out=g;
+    if(Math.abs(pv)>0.01){const pan=ctx.createStereoPanner();pan.pan.value=pv;g.connect(pan);out=pan}
+    src.connect(g);out.connect(master);
+    src.onended=()=>{try{out.disconnect()}catch(e){}};
+    src.start(now);
+    vs.push({src,g,R,base});
+  }
+  if(vs.length){active.set(key,vs);mark(key,true)}
+}
+function noteOff(key,fast){
+  const vs=active.get(key);if(!vs)return;
+  if(sustain&&!fast){held.add(key);return}
+  const now=ctx.currentTime;
+  vs.forEach(v=>{
+    const R=fast?0.03:v.R;
+    v.g.gain.cancelScheduledValues(now);
+    v.g.gain.setValueAtTime(v.g.gain.value,now);
+    v.g.gain.setTargetAtTime(0,now,R/4);
+    try{v.src.stop(now+R*1.5+0.05)}catch(e){}
+  });
+  active.delete(key);held.delete(key);mark(key,false);
+}
+function setSustain(on){
+  sustain=on;
+  if(!on)[...held].forEach(k=>noteOff(k));
+}
+function setBend(c){
+  bend=c;
+  active.forEach(vs=>vs.forEach(v=>{v.src.detune.value=v.base+bend}));
+}
+
+/* ---------- Instrumentos ---------- */
+function fillPresets(){
+  const sel=$('#ps');sel.innerHTML='';
+  const list=sf.phdr.slice(0,-1).map((p,i)=>({...p,i})).sort((a,b)=>a.bank-b.bank||a.preset-b.preset);
+  list.forEach(p=>{
+    const o=document.createElement('option');
+    o.value=p.i;o.textContent=`${String(p.bank).padStart(3,'0')}:${String(p.preset).padStart(3,'0')}  ${p.name}`;
+    sel.appendChild(o);
+  });
+  sel.disabled=false;
+  const first=list.find(p=>p.bank===0)||list[0];
+  sel.value=first.i;pick();
+}
+let loadId=0;
+async function pick(){
+  const id=++loadId;preset=null;
+  const zones=resolvePreset(+$('#ps').value);
+  ensureCtx();
+  const uniq=[...new Set(zones.map(z=>z.sample).filter(s=>s&&s.end-s.start>=2))];
+  const keep=new Map();
+  uniq.forEach(s=>{if(bufCache.has(s))keep.set(s,bufCache.get(s))});
+  bufCache.clear();keep.forEach((v,k)=>bufCache.set(k,v));
+  const st=$('#fs');
+  for(let i=0;i<uniq.length;i++){
+    if(id!==loadId)return;
+    sampleBuffer(uniq[i]);
+    if(i%4===3){st.textContent='Preparando instrumento… '+(i+1)+'/'+uniq.length;await new Promise(r=>setTimeout(r))}
+  }
+  if(id!==loadId)return;
+  preset=zones;st.textContent='Instrumento pronto.';
+  showLatency();
+}
+$('#ps').onchange=pick;
+function programChange(n){
+  const sel=$('#ps');if(!sf)return;
+  const o=[...sel.options].find(o=>{const p=sf.phdr[+o.value];return p.bank===0&&p.preset===n});
+  if(o){sel.value=o.value;pick()}
+}
+
+$('#f').onchange=async e=>{
+  const file=e.target.files[0];if(!file)return;
+  const st=$('#fs');st.className='st';st.textContent='Carregando '+file.name+'…';
+  try{
+    ensureCtx();
+    const buf=await file.arrayBuffer();
+    bufCache.clear();resolved.clear();
+    sf=parseSF2(buf);fillPresets();
+    st.textContent=`${file.name} (${(file.size/1048576).toFixed(1)} MB) carregado.`;
+  }catch(err){
+    sf=null;preset=null;
+    st.className='st err';st.textContent=err.message||'Não foi possível ler o arquivo.';
+  }
+};
+
+/* ---------- MIDI ---------- */
+function onMidi(e){
+  const [st,d1,d2]=e.data,cmd=st&0xf0;
+  if(cmd===0x90&&d2>0)noteOn(d1,d2);
+  else if(cmd===0x80||cmd===0x90)noteOff(d1);
+  else if(cmd===0xB0){if(d1===64)setSustain(d2>=64);else if(d1===123||d1===120)[...active.keys()].forEach(k=>noteOff(k,true))}
+  else if(cmd===0xC0)programChange(d1);
+  else if(cmd===0xE0)setBend((((d2<<7)|d1)-8192)/8192*200);
+}
+function listInputs(){
+  const names=[];
+  midi.inputs.forEach(i=>{i.onmidimessage=onMidi;names.push(i.name||'Controlador')});
+  $('#ms').textContent=names.length?'MIDI conectado: '+names.join(', ')+'.':'MIDI ativo, mas nenhum controlador detectado. Conecte o cabo USB (OTG) ou o Bluetooth MIDI.';
+}
+$('#mb').onclick=async()=>{
+  const st=$('#ms');st.className='st';
+  if(!navigator.requestMIDIAccess){st.className='st err';st.textContent='Este navegador não suporta Web MIDI. Abra esta página no Chrome do Android.';return}
+  try{
+    ensureCtx();
+    midi=await navigator.requestMIDIAccess();
+    midi.onstatechange=listInputs;listInputs();
+  }catch(err){st.className='st err';const emb=window.top!==window;st.textContent='Não foi possível acessar o MIDI ('+err.name+'). '+(emb?'Esta página está embutida em outra e o navegador bloqueia o MIDI aqui. Abra o endereço direto no Chrome.':'No Chrome, toque no ícone à esquerda do endereço, abra as permissões do site e permita Dispositivos MIDI.')}
+};
+
+/* ---------- Teclado na tela ---------- */
+const NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const isBlack=n=>[1,3,6,8,10].includes(n%12);
+function mark(key,on){const el=keyEls.get(key);if(el)el.classList.toggle('on',on)}
+function buildKb(){
+  const kb=$('#kb');kb.innerHTML='';keyEls.clear();
+  const base=12*(octave+1);$('#ol').textContent='C'+octave;
+  let wi=0;
+  for(let i=0;i<=24;i++){
+    const n=base+i,el=document.createElement('div');
+    if(isBlack(n)){el.className='b';el.style.left=`calc(${wi/15*100}% - 2.2%)`}
+    else{el.className='w';wi++}
+    keyEls.set(n,el);
+    const down=ev=>{ev.preventDefault();noteOn(n,100)};
+    const up=()=>noteOff(n);
+    el.addEventListener('pointerdown',down);
+    el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);el.addEventListener('pointerleave',up);
+    kb.appendChild(el);
+  }
+}
+$('#od').onclick=()=>{if(octave>0){octave--;buildKb()}};
+$('#ou').onclick=()=>{if(octave<7){octave++;buildKb()}};
+buildKb();
+</script>
+</body>
+</html>
