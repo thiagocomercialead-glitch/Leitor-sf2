@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Módulo FluidSynth Web</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=VT323&display=swap" rel="stylesheet">
+<style>
+/* VOICE: equipamento de palco, direto, sem enfeite
+   IDEA: a frente de um módulo de som de rack (o projeto da placa)
+   PICTURE: painel com visor LCD, botões e teclado tocável
+   COLOUR and TYPE: painel grafite, visor verde-âmbar, acento vermelho; Figtree + VT323 no visor
+   LAYOUT: título curto, painel ocupando a largura, teclado embaixo, ajuda no rodapé */
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#0e1116);--ink:light-dark(#14171c,#e8eaee);--panel:#1d2128;--panel2:#272c35;--edge:#3a414d;--lcd:#9fd36b;--lcdbg:#0f1a0b;--acc:#e6261f;--mut:light-dark(#555c68,#9aa1ad)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,14px);max-width:1240px;margin:0 auto}
+button,select,input{font:inherit}
+:focus-visible{outline:3px solid #ffb400;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header h1{font-weight:800;font-size:clamp(30px,4.5vw,46px);line-height:1.05;margin:0 0 6px;text-wrap:balance}
+header p{margin:0;color:var(--mut);max-width:70ch}
+</style>
+<header class="band">
+  <h1>Módulo FluidSynth no navegador</h1>
+  <p>O motor FluidSynth de verdade, compilado para WebAssembly. Carregue um SoundFont .sf2, escolha o timbre e toque com o controlador MIDI, o teclado da tela ou o do computador.</p>
+</header>
+
+<style>
+.rack{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--edge);border-radius:14px;padding:clamp(14px,2.4vw,26px);color:#e8eaee;box-shadow:0 18px 40px -20px #0008, inset 0 1px 0 #ffffff14;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:clamp(14px,2vw,24px)}
+.lcd{background:var(--lcdbg);border-radius:8px;border:2px solid #050805;box-shadow:inset 0 0 24px #000;padding:14px 16px;font-family:VT323,monospace;color:var(--lcd);text-shadow:0 0 6px #9fd36b55;min-height:150px;display:grid;align-content:space-between;gap:6px}
+.lcd .big{font-size:clamp(28px,4vw,40px);line-height:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lcd .row{display:flex;justify-content:space-between;gap:12px;font-size:20px;flex-wrap:wrap}
+.lcd .dim{opacity:.6}
+.led{display:inline-block;width:10px;height:10px;border-radius:50%;background:#3b1210;margin-right:6px;vertical-align:middle}
+.led.on{background:var(--acc);box-shadow:0 0 8px var(--acc)}
+.ctl{display:grid;gap:12px;align-content:start}
+.ctl label{display:grid;gap:4px;font-size:14px;color:#b9c0cc}
+.ctl select,.ctl input[type=file]{min-height:44px;background:#11141a;color:#e8eaee;border:1px solid var(--edge);border-radius:8px;padding:8px 10px;font-size:16px;width:100%}
+.sl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.sl input{width:100%;accent-color:var(--acc);height:28px}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.b{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--edge);background:#2f3541;color:#fff;cursor:pointer;font-weight:600}
+.b:hover{background:#3a4150}
+.b.go{background:var(--acc);border-color:#a51812}
+.b[disabled]{opacity:.45;cursor:not-allowed}
+.drop{outline:2px dashed var(--lcd);outline-offset:4px}
+@media(max-width:760px){.rack{grid-template-columns:minmax(0,1fr)}}
+</style>
+<main class="band" style="padding-top:0">
+  <section class="rack" id="rack" aria-label="Painel do módulo">
+    <div class="lcd" aria-live="polite">
+      <div class="row"><span><span class="led" id="led"></span><span id="st">DESLIGADO</span></span><span class="dim" id="sfn">sem SF2</span></div>
+      <div class="big" id="pname">Toque em Ligar áudio</div>
+      <div class="row"><span id="pinfo" class="dim">banco – / prog –</span><span id="note">nota –</span></div>
+      <div class="row dim"><span id="midi">MIDI: –</span><span id="lat"></span></div>
+    </div>
+    <div class="ctl">
+      <div class="btns">
+        <button class="b go" id="power">Ligar áudio</button>
+        <button class="b" id="panic" disabled>Parar notas</button>
+      </div>
+      <div class="sl" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+        <label>Latência pedida
+          <select id="lh">
+            <option value="0" selected>Mínima (0)</option>
+            <option value="0.003">3 ms</option>
+            <option value="0.005">5 ms</option>
+            <option value="0.010">10 ms</option>
+            <option value="interactive">Padrão do navegador</option>
+          </select>
+        </label>
+        <label>Reverb e chorus do motor
+          <select id="fx">
+            <option value="1" selected>Ligados</option>
+            <option value="0">Desligados (mais leve)</option>
+          </select>
+        </label>
+      </div>
+      <label>SoundFont (.sf2) — ou arraste o arquivo para o painel
+        <input type="file" id="file" accept=".sf2,.SF2" disabled>
+      </label>
+      <label>Timbre
+        <select id="preset" disabled><option>carregue um SF2</option></select>
+      </label>
+      <div class="sl">
+        <label>Volume<input type="range" id="vol" min="0" max="100" value="60"></label>
+        <label>Reverb<input type="range" id="rev" min="0" max="127" value="40"></label>
+        <label>Chorus<input type="range" id="cho" min="0" max="127" value="0"></label>
+      </div>
+    </div>
+  </section>
+</main>
+
+<style>
+.kbwrap{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.kbwrap span{color:var(--mut);font-size:14px}
+.kb{position:relative;height:clamp(130px,22vw,190px);display:flex;user-select:none;touch-action:none;border-radius:0 0 10px 10px;overflow:hidden;border:1px solid var(--edge);background:#111}
+.w{flex:1;background:linear-gradient(#fff,#e9e9e9);border-right:1px solid #9aa;position:relative}
+.w.on{background:linear-gradient(#ffd4d2,#ffb3ae)}
+.bk{position:absolute;top:0;height:60%;background:linear-gradient(#333,#0b0b0b);border-radius:0 0 5px 5px;z-index:2;border:1px solid #000}
+.bk.on{background:linear-gradient(#a51812,#e6261f)}
+.w small{position:absolute;bottom:6px;left:0;right:0;text-align:center;font-size:13px;color:#667}
+</style>
+<section class="band" style="padding-top:0" aria-label="Teclado">
+  <div class="kbwrap">
+    <button class="b" id="octd" style="background:#2f3541">− Oitava</button>
+    <button class="b" id="octu" style="background:#2f3541">+ Oitava</button>
+    <span id="octl">Oitava: C4</span>
+    <span>Computador: A W S E D F T G Y H U J K</span>
+  </div>
+  <div class="kb" id="kb"></div>
+</section>
+
+<style>
+footer{color:var(--mut);font-size:15px}
+footer h2{font-size:20px;color:var(--ink);margin:0 0 6px}
+footer ul{margin:0;padding-left:20px;max-width:75ch}
+</style>
+<footer class="band" style="padding-top:0">
+  <h2>Como funciona</h2>
+  <ul>
+    <li>O som é gerado pela biblioteca FluidSynth 2.4.6 rodando em WebAssembly (pacote js-synthesizer), dentro de um AudioWorklet para manter a latência baixa.</li>
+    <li>Todo MIDI que chega do controlador é tocado no canal 1 com o timbre escolhido, inclusive pitch bend, sustain e outros CCs.</li>
+    <li>O controlador MIDI precisa do Chrome (Web MIDI). Se o navegador bloquear o MIDI nesta página, abra o mesmo arquivo pelo GitHub Pages.</li>
+  </ul>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/js-synthesizer@1.13.0/dist/js-synthesizer.min.js"></script>
+<script>
+{
+const CDN='https://cdn.jsdelivr.net/npm/js-synthesizer@1.13.0/';
+const LIB=CDN+'externals/libfluidsynth-2.4.6.js', WK=CDN+'dist/js-synthesizer.worklet.min.js';
+const $=id=>document.getElementById(id);
+const NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const nn=n=>NAMES[n%12]+(Math.floor(n/12)-1);
+let ctx=null,synth=null,sfId=-1,presets=[],base=60,ledT=0,lastFile=null,lastPick=0;
+const held=new Set();
+
+function status(t){$('st').textContent=t}
+function blink(){const l=$('led');l.classList.add('on');clearTimeout(ledT);ledT=setTimeout(()=>l.classList.remove('on'),120)}
+
+function showLat(){
+  if(!ctx) return;
+  const b=(ctx.baseLatency||0)*1000, o=(ctx.outputLatency||0)*1000;
+  $('lat').textContent=`saída ${Math.round(b+o)} ms`+(o?'':' (+placa)');
+}
+async function power(){
+  if(ctx){ if(ctx.state==='suspended') await ctx.resume(); return; }
+  $('power').disabled=true; status('CARREGANDO…');
+  try{
+    const v=$('lh').value, fx=$('fx').value==='1';
+    ctx=new AudioContext({latencyHint: v==='interactive'?'interactive':parseFloat(v)});
+    await ctx.audioWorklet.addModule(LIB);
+    await ctx.audioWorklet.addModule(WK);
+    const set={reverbActive:fx,chorusActive:fx,polyphony:96,minNoteLength:0,initialGain:0.6};
+    synth=new JSSynth.AudioWorkletNodeSynthesizer();
+    synth.init(ctx.sampleRate,set);
+    const node=synth.createAudioNode(ctx,set);
+    node.connect(ctx.destination);
+    if(ctx.state==='suspended') await ctx.resume();
+    applySliders();
+    status('PRONTO'); $('power').textContent='Áudio ligado';
+    $('file').disabled=false; $('panic').disabled=false;
+    $('pname').textContent='Carregue um SF2';
+    showLat(); setTimeout(showLat,1000);
+    if(!initMidi.done){ initMidi.done=true; initMidi(); }
+    if(lastFile) await loadSF2(lastFile,lastPick);
+  }catch(e){
+    console.error(e); status('ERRO'); $('pname').textContent='Falha ao iniciar';
+    $('power').disabled=false; ctx=null;
+  }
+}
+
+async function restart(){
+  if(!ctx) return;
+  panic(); const old=ctx; ctx=null; synth=null; sfId=-1;
+  try{ await old.close() }catch(e){}
+  $('power').disabled=false; await power();
+}
+async function loadSF2(f,startAt=0){
+  if(!synth||!f) return;
+  lastFile=f;
+  status('LENDO SF2…'); $('sfn').textContent=f.name;
+  try{
+    const buf=await f.arrayBuffer();
+    const id=await synth.loadSFont(buf);
+    if(sfId>=0){ try{ await synth.unloadSFontAsync(sfId) }catch(e){} }
+    sfId=id;
+    const sf=await synth.getSFontObject(id);
+    presets=[...await sf.getPresetIterable()].map(p=>({bank:p.bankNum??p.bank??0,num:p.num??p.presetNum??0,name:String(p.name??'')}))
+      .sort((a,b)=>a.bank-b.bank||a.num-b.num);
+    const sel=$('preset');
+    sel.replaceChildren(...presets.map((p,i)=>{const o=document.createElement('option');o.value=i;o.textContent=`${p.bank}:${String(p.num).padStart(3,'0')}  ${p.name}`;return o}));
+    sel.disabled=!presets.length;
+    status('PRONTO'); if(presets.length) pick(Math.min(startAt,presets.length-1));
+  }catch(e){ console.error(e); status('SF2 INVÁLIDO'); }
+}
+
+function pick(i){
+  const p=presets[i]; if(!p) return;
+  $('preset').value=i; lastPick=i;
+  synth.midiProgramSelect(0,sfId,p.bank,p.num);
+  $('pname').textContent=p.name||'(sem nome)';
+  $('pinfo').textContent=`banco ${p.bank} / prog ${p.num}`;
+}
+
+function applySliders(){
+  if(!synth) return;
+  synth.setGain(($('vol').value/100)*1.2);
+  synth.midiControl(0,91,+$('rev').value);
+  synth.midiControl(0,93,+$('cho').value);
+}
+
+function on(n,v=100){ if(!synth||n<0||n>127) return; synth.midiNoteOn(0,n,v); held.add(n); $('note').textContent=nn(n)+' v'+v; blink(); paint(n,true) }
+function off(n){ if(!synth) return; synth.midiNoteOff(0,n); held.delete(n); paint(n,false) }
+function panic(){ if(!synth) return; for(let c=0;c<16;c++){synth.midiControl(c,64,0);synth.midiControl(c,123,0)} for(const n of [...held]) off(n) }
+
+function midiMsg(e){
+  const [s,d1=0,d2=0]=e.data, t=s&0xf0;
+  if(s>=0xf0) return;
+  if(t===0x90&&d2>0) on(d1,d2);
+  else if(t===0x80||(t===0x90&&d2===0)) off(d1);
+  else if(t===0xb0) synth&&synth.midiControl(0,d1,d2);
+  else if(t===0xe0) synth&&synth.midiPitchBend(0,(d2<<7)|d1);
+  else if(t===0xc0&&presets.length){ const i=presets.findIndex(p=>p.num===d1); if(i>=0) pick(i) }
+}
+async function initMidi(){
+  if(!navigator.requestMIDIAccess){ $('midi').textContent='MIDI: navegador sem suporte'; return }
+  try{
+    const acc=await navigator.requestMIDIAccess();
+    const bind=()=>{ const names=[]; acc.inputs.forEach(i=>{i.onmidimessage=midiMsg;names.push(i.name)});
+      $('midi').textContent='MIDI: '+(names.length?names.join(', '):'nenhum controlador') };
+    bind(); acc.onstatechange=bind;
+  }catch(e){ $('midi').textContent='MIDI: bloqueado aqui' }
+}
+
+/* teclado na tela: 2 oitavas a partir de base */
+const BLK=[1,3,6,8,10];
+function buildKb(){
+  const kb=$('kb'); kb.innerHTML='';
+  const whites=[]; for(let n=base;n<base+25;n++) if(!BLK.includes(n%12)) whites.push(n);
+  const w=100/whites.length;
+  whites.forEach(n=>{const d=document.createElement('div');d.className='w';d.dataset.n=n;if(n%12===0){const s=document.createElement('small');s.textContent=nn(n);d.append(s)}kb.append(d)});
+  for(let n=base;n<base+25;n++) if(BLK.includes(n%12)){
+    const idx=whites.indexOf(n-1); const d=document.createElement('div');
+    d.className='bk'; d.dataset.n=n; d.style.left=`calc(${(idx+1)*w}% - ${w*0.32}%)`; d.style.width=w*0.64+'%'; kb.append(d)
+  }
+  $('octl').textContent='Oitava: '+nn(base);
+}
+function paint(n,v){ const el=$('kb').querySelector(`[data-n="${n}"]`); if(el) el.classList.toggle('on',v) }
+const ptr=new Map();
+$('kb').addEventListener('pointerdown',e=>{ const n=+e.target.closest('[data-n]')?.dataset.n; if(isNaN(n)) return; power(); $('kb').setPointerCapture(e.pointerId); ptr.set(e.pointerId,n); on(n,96) });
+$('kb').addEventListener('pointermove',e=>{ if(!ptr.has(e.pointerId)) return; const el=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-n]'); const n=el?+el.dataset.n:null; const o=ptr.get(e.pointerId); if(n!==null&&n!==o){off(o);on(n,96);ptr.set(e.pointerId,n)} });
+const up=e=>{ if(ptr.has(e.pointerId)){off(ptr.get(e.pointerId));ptr.delete(e.pointerId)} };
+$('kb').addEventListener('pointerup',up); $('kb').addEventListener('pointercancel',up);
+
+const KEYS='awsedftgyhujk';
+document.addEventListener('keydown',e=>{ if(e.repeat||e.target.tagName==='SELECT'||e.target.tagName==='INPUT') return; const i=KEYS.indexOf(e.key.toLowerCase()); if(i>=0) on(base+i,100) });
+document.addEventListener('keyup',e=>{ const i=KEYS.indexOf(e.key.toLowerCase()); if(i>=0) off(base+i) });
+
+$('octd').onclick=()=>{ if(base>24){panic();base-=12;buildKb()} };
+$('octu').onclick=()=>{ if(base<96){panic();base+=12;buildKb()} };
+$('power').onclick=power;
+$('panic').onclick=panic;
+$('file').onchange=e=>loadSF2(e.target.files[0]);
+$('preset').onchange=e=>pick(+e.target.value);
+$('lh').onchange=restart; $('fx').onchange=restart;
+['vol','rev','cho'].forEach(id=>$(id).oninput=applySliders);
+
+const rack=$('rack');
+rack.addEventListener('dragover',e=>{e.preventDefault();rack.classList.add('drop')});
+rack.addEventListener('dragleave',()=>rack.classList.remove('drop'));
+rack.addEventListener('drop',async e=>{e.preventDefault();rack.classList.remove('drop');const f=e.dataTransfer.files[0];if(!f)return;await power();loadSF2(f)});
+
+buildKb();
+}
+</script>
+</body>
+</html>
