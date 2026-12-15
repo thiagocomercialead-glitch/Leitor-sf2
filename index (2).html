@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#a8101c">
+<link rel="icon" href="icone-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#a8101c">
+<link rel="icon" href="icone-192.png">
+<title>Live Show Inovador</title>
+<style>
+/* VOICE: bancada de palco, direta
+   IDEA: a placa pronta em cima do painel vermelho
+   PICTURE: a tela 320x240 funcionando
+   COLOUR and TYPE: branco, vermelho do Nord, quase preto; Barlow
+   LAYOUT: placa no centro, controles de tamanho embaixo */
+@import url('https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700&display=swap');
+:root{color-scheme:light;--v:#a8101c;--e:#3d0408;--c:#ffd9a0}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#fff;color:var(--v);font:500 16px/1.45 Barlow,system-ui,sans-serif;overflow-x:clip}
+main{max-width:760px;margin:auto;padding:20px 8px 40px;display:grid;gap:18px;justify-items:center}
+h1{font-size:32px;line-height:1.05;margin:0;text-align:center}
+button,input{font:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body><main>
+<style>
+.placa{background:#16181c;border-radius:14px;padding:12px;box-shadow:0 14px 30px #0004,inset 0 1px 0 #4a4e57}
+#caixa{position:relative;overflow:hidden;background:#fff;border-radius:2px}
+#tela{position:absolute;left:0;top:0;width:320px;height:240px;transform-origin:0 0;background:#fff;color:var(--v);font:600 14px/1.1 Barlow,system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+#tela button{position:absolute;border:0;border-radius:6px;background:var(--v);color:#fff;font-weight:700;padding:2px;cursor:pointer;overflow:hidden;overflow-wrap:anywhere;line-height:1.1}
+#tela button:active{background:#e0485a}
+#tela button:focus-visible,.fora button:focus-visible,input:focus-visible{outline:2px solid #111;outline-offset:1px}
+#tela .vazio{background:#fff;color:var(--v);box-shadow:inset 0 0 0 1.5px var(--v)}
+#tela .on{background:#2a0306;color:#fff;box-shadow:inset 0 0 0 3px var(--v)}
+#tela .s{background:var(--c);color:#4d050b;box-shadow:inset 0 0 0 1.5px var(--v)}
+#tela small{display:block;font-size:11px;font-weight:500;margin-top:3px}
+#tela .c{justify-content:center;text-align:center}
+#tela p{position:absolute;margin:0;display:flex;align-items:center}
+.visor{background:#050608;color:#e9f4ff;border-radius:6px;padding:8px 18px;min-width:230px;text-align:center;font-weight:600}
+.visor span{display:block;font-size:13px;color:#b9c4cf;font-weight:500}
+</style>
+<div class="placa"><div id="caixa"><div id="tela"></div></div></div>
+<div class="linha"><button id="conectar" hidden>Conectar</button></div>
+<style>
+.fora{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;justify-items:center;width:100%;max-width:520px;text-align:center}
+.linha{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.fora button{min-height:44px;padding:8px 18px;border:0;border-radius:8px;background:transparent;color:var(--v);box-shadow:inset 0 0 0 1.5px var(--v);font-weight:600;cursor:pointer}
+.fora button[aria-pressed=true]{background:var(--v);color:#fff}
+.fora p{margin:0}
+#cartao{height:26px;border:solid var(--v);border-width:0 2px 2px;max-width:100%}
+#ajuste{width:min(320px,90%);height:44px;accent-color:var(--v)}
+select{font:inherit;padding:8px;border:1.5px solid var(--v);border-radius:8px;background:#fff;color:var(--v)}
+#conectar{min-height:44px;padding:8px 18px;border:0;border-radius:8px;background:var(--v);color:#fff;font-weight:600}
+</style>
+<div class="fora">
+<div class="linha"><button id="grande" aria-pressed="true">Ampliada</button><button id="real" aria-pressed="false">Tamanho real</button></div>
+<div id="calibra" hidden><p>Encoste um cartão de banco na tela e arraste até a linha ficar do tamanho do lado menor dele. Aí a placa fica do tamanho verdadeiro.</p><div id="cartao" style="margin:12px auto 0"></div><input id="ajuste" type="range" min="2.5" max="8" step="0.02" aria-label="Ajustar tamanho real"></div>
+<label>Troca <select id="rapida"><option value="1">rápida</option><option value="0">segura, com nome no visor</option></select></label>
+<label>Nome no visor do Nord <select id="tempo"><option value="0">o mais rápido</option><option value="1">1 segundo</option><option value="1.5">1,5 segundo</option><option value="2">2 segundos</option><option value="3">3 segundos</option></select></label>
+<div class="linha"><button id="exportar">Guardar cópia em arquivo</button><button id="importar">Abrir cópia</button><button id="relatorio">Copiar relatório</button><input id="arquivo" type="file" accept=".json" hidden></div>
+</div>
+</main>
+<script>
+/* Protocolo USB escrito a partir da documentação do projeto drawbar
+   (github.com/jmoo/drawbar, BSD 3-Clause, (c) John Moore). Não é um produto da Nord. */
+const $=id=>document.getElementById(id);
+const espera=ms=>new Promise(r=>setTimeout(r,ms));
+const CANAL=0,LIVE=10,CHAVE='nord-live-show-inovador',ANTIGA='nord-live-show-6',QTD=6;
+
+/* ---------- Relatório ---------- */
+const linhas=[navigator.userAgent];
+function log(t){linhas.push(new Date().toLocaleTimeString('pt-BR')+' '+t)}
+let msg='Procurando o Nord...',aviso='',titulando='';
+function diz(t){if(t.length>44&&!ocupado)aviso=t;else msg=t;desenhar()}
+
+/* ---------- Dados guardados ---------- */
+const completa=l=>Array.from({length:QTD},(_,i)=>l&&l[i]||null);
+let dados={shows:completa(),nomes:completa(),progs:completa(),antes:null};
+let guardaOk=true,ultimo=null;
+// Lê o que está guardado. O navegador pode responder "vazio" por um instante ao abrir,
+// por isso a leitura se repete e nada guardado é trocado por vazio.
+function lerGuardado(){
+  try{
+    const t=localStorage.getItem(CHAVE)||localStorage.getItem(ANTIGA);
+    if(!t||t===ultimo)return false;
+    const d=JSON.parse(t);if(!d||!Array.isArray(d.shows))return false;
+    dados={...d,shows:completa(d.shows),nomes:completa(d.nomes),progs:completa(d.progs)};ultimo=t;return true;
+  }catch(e){log('leitura local: '+e.message);return false}
+}
+lerGuardado();
+function reler(){if(!ocupado&&!editando&&!confirmando&&!renomeando&&lerGuardado()){log('dados relidos');$('tempo').value=dados.tempo??1.5;desenhar()}}
+function guardar(){
+  try{
+    const ja=localStorage.getItem(CHAVE);
+    if(ja&&ja!==ultimo){ // há algo guardado que esta tela ainda não tinha visto: junta em vez de apagar
+      const o=JSON.parse(ja),os=completa(o.shows),on=completa(o.nomes),op=completa(o.progs);
+      dados.shows=dados.shows.map((x,i)=>!x||os[i]&&os[i].quando>x.quando?os[i]:x);
+      dados.nomes=dados.nomes.map((x,i)=>x||on[i]);dados.progs=dados.progs.map((x,i)=>x||op[i]);
+      dados.forma=dados.forma||o.forma;dados.antes=dados.antes||o.antes;log('juntado com o que já estava guardado');
+    }
+    const t=JSON.stringify(dados);localStorage.setItem(CHAVE,t);guardaOk=localStorage.getItem(CHAVE)===t;if(guardaOk)ultimo=t;
+  }catch(e){guardaOk=false;log('gravação local: '+e.message)}
+  return guardaOk;
+}
+const nomeDe=n=>dados.nomes[n]||'Live Show '+(n+1);
+const paraTexto=u=>btoa(String.fromCharCode(...u));
+const paraBytes=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
+
+/* ---------- Mensagens USB ---------- */
+class Recusa extends Error{constructor(s,o){super(`o Nord recusou (${o}, código 0x${s.toString(16)})`);this.codigo=s}}
+function crc16(b){let c=0xFFFF;for(const x of b){c^=x<<8;for(let i=0;i<8;i++)c=c&0x8000?(c<<1^0x1021)&0xFFFF:c<<1&0xFFFF}return c}
+const u32=(...n)=>{const d=new DataView(new ArrayBuffer(4*n.length));n.forEach((v,i)=>d.setUint32(4*i,v>>>0));return new Uint8Array(d.buffer)};
+const junta=(...p)=>{const r=new Uint8Array(p.reduce((s,x)=>s+x.length,0));let o=0;for(const x of p){r.set(x,o);o+=x.length}return r};
+const texto=t=>new TextEncoder().encode(t);
+const ler32=(b,o)=>{if(o+4>b.length)throw Error('resposta incompleta do Nord');return new DataView(b.buffer,b.byteOffset).getUint32(o)};
+function quadro(servico,sub,cmd,args=new Uint8Array()){
+  const c=junta(u32(18+args.length,servico,sub,cmd),args),k=crc16(c);
+  return junta(c,new Uint8Array([k>>8,k&255]));
+}
+const prog=(cmd,args)=>quadro(12,10,cmd,args);
+const ui=(cmd,args)=>quadro(6,1,cmd,args);
+const rotulo=t=>ui(6,junta(new Uint8Array([0,0,0,0,0,0,t.length]),texto(t)));
+
+class Usb{
+  async abrir(){
+    if(!navigator.usb)throw Error('este navegador não acessa a USB. Use Chrome ou Edge no computador');
+    const filtro={vendorId:0x0ffc,productId:0x002e};
+    const ja=(await navigator.usb.getDevices()).find(d=>d.vendorId===filtro.vendorId&&d.productId===filtro.productId);
+    if(!ja&&!this.janela)throw Object.assign(Error('toque em Ativar Nord primeiro'),{inativo:true});
+    this.d=ja||await navigator.usb.requestDevice({filters:[filtro]});
+    await this.d.open();
+    try{
+      if(!this.d.configuration)await this.d.selectConfiguration(1);
+      for(const i of this.d.configuration.interfaces){
+        if(i.alternate.interfaceClass!==255)continue;
+        const e=i.alternate.endpoints.filter(x=>x.type==='bulk');
+        const en=e.find(x=>x.direction==='in'),sa=e.find(x=>x.direction==='out');
+        if(en&&sa){this.n=i.interfaceNumber;this.en=en.endpointNumber;this.sa=sa.endpointNumber;this.pacote=sa.packetSize;break}
+      }
+      if(this.n===undefined)throw Error('não achei a porta de dados do Nord');
+      await this.d.claimInterface(this.n);
+      log(`usb ${this.d.productName}, versão ${this.d.deviceVersionMajor}.${this.d.deviceVersionMinor}${this.d.deviceVersionSubminor}, porta ${this.n}/${this.en}/${this.sa}/${this.pacote}`);
+    }catch(e){await this.d.close().catch(()=>{});throw e}
+  }
+  async fechar(){try{await this.d.releaseInterface(this.n)}catch(e){}try{await this.d.close()}catch(e){}}
+  prazo(p,ms=10000){let t;return Promise.race([p,new Promise((_,r)=>{t=setTimeout(()=>{this.perdido=true;r(Error('o Nord parou de responder. Desligue e ligue o teclado'))},ms)})]).finally(()=>clearTimeout(t))}
+  async manda(q){
+    const r=await this.prazo(this.d.transferOut(this.sa,q));
+    if(r.status!=='ok'||r.bytesWritten!==q.length){this.perdido=true;throw Error('falha ao enviar pela USB')}
+    // Sem este pacote vazio o Nord fica esperando o resto da mensagem.
+    if(q.length%this.pacote===0)await this.prazo(this.d.transferOut(this.sa,new Uint8Array()));
+  }
+  async recebe(){
+    const r=await this.prazo(this.d.transferIn(this.en,49152));
+    const b=r.data?new Uint8Array(r.data.buffer,r.data.byteOffset,r.data.byteLength):new Uint8Array();
+    if(r.status!=='ok'||b.length<18||ler32(b,0)!==b.length||crc16(b.subarray(0,-2))!==(b[b.length-2]<<8|b[b.length-1])){this.perdido=true;throw Error('resposta inválida do Nord')}
+    return b;
+  }
+  async pede(q,oque){
+    await this.manda(q);
+    const cmd=ler32(q,12);
+    for(let i=0;i<33;i++){
+      const b=await this.recebe(),c=ler32(b,12);
+      if(c===0x2c&&c!==cmd+1)continue; // aviso espontâneo do Nord
+      if(c!==cmd+1){this.perdido=true;throw Error('resposta fora de ordem')}
+      const s=ler32(b,16);
+      if(s)throw new Recusa(s,oque);
+      return b.slice(20,-2);
+    }
+    this.perdido=true;throw Error('o Nord não respondeu ao pedido');
+  }
+  // Abre uma conversa com uma área da memória e sempre encerra no final.
+  // O visor do Nord pisca a cada abertura, então chamadas internas aproveitam a que já está aberta.
+  async sessao(area,fn){
+    if(this.dentro===area)return fn();
+    try{await this.pede(prog(4,u32(area)),'abrir área')}
+    catch(e){
+      if(e.codigo!==0x12){if(e instanceof Recusa)await this.pede(prog(6),'fechar área').catch(()=>{});throw e}
+      await this.manda(prog(6));await this.recebe();
+      await this.pede(prog(4,u32(area)),'abrir área');
+    }
+    this.dentro=area;
+    try{return await fn()}
+    finally{this.dentro=-1;if(!this.perdido)await this.pede(prog(6),'fechar área').catch(e=>log('fechar: '+e.message))}
+  }
+  // Mostra um texto no visor do Nord enquanto fn roda, e sempre limpa no final.
+  async comVisor(t,fn){
+    await this.pede(ui(0),'abrir visor');
+    const t0=performance.now();
+    try{
+      await this.manda(rotulo(t));
+      const r=await fn(),falta=(rapida()?0:(dados.tempo??1.5)*1000)-(performance.now()-t0);
+      // Segura o nome no visor até dar tempo de ler.
+      if(falta>0){await this.manda(rotulo(t));await espera(falta)}
+      return r;
+    }
+    finally{
+      if(!this.perdido)await this.pede(ui(2),'fechar visor').catch(e=>log('visor: '+e.message));
+      else await Promise.race([this.d.transferOut(this.sa,ui(2)).catch(()=>{}),espera(500)]);
+    }
+  }
+  // Confirma pelo nome que a área aberta é mesmo a dos Lives.
+  async conferirLive(area){
+    const p=await this.pede(prog(0),'lista de áreas'),nomes=[];
+    for(let i=0,o=1;i<p[0];i++){const n=ler32(p,o);nomes.push(new TextDecoder().decode(p.subarray(o+4,o+4+n)).trim());o+=4+n+29}
+    if(nomes[area]!=='Live'){log('áreas: '+nomes.join(', '));throw Error('a memória dos Lives não está onde eu esperava, então não mexi em nada')}
+    const b=await this.pede(prog(2,u32(area)),'bancos do Live'),n=ler32(b,5),vagas=ler32(b,9+n);
+    if(b[4]!==1||vagas!==8)throw Error('a memória dos Lives está diferente do esperado, então não mexi em nada');
+  }
+  async info(i,banco=0){
+    const p=await this.pede(prog(0x1e,u32(banco,i)),'dados da posição '+(i+1));
+    if(ler32(p,0)!==banco||ler32(p,4)!==i)throw Error('o Nord respondeu sobre outra posição');
+    const n=ler32(p,28);
+    return{cat:ler32(p,24),tam:ler32(p,8),tipo:new TextDecoder().decode(p.subarray(12,16)),versao:ler32(p,16),nome:new TextDecoder().decode(p.subarray(32,32+n)).trim()};
+  }
+  async lerLive(i){
+    const f=await this.info(i);
+    if(!/^ns4/.test(f.tipo)||f.tam<64||f.tam>16384)throw Error(`conteúdo inesperado no Live ${i+1} (${f.tipo}, ${f.tam})`);
+    await this.pede(prog(0x0c,u32(0,i)),'iniciar leitura');
+    const p=await this.pede(prog(0x12,u32(0,i,0,f.tam)),'leitura');
+    if(ler32(p,0)!==0||ler32(p,4)!==i||ler32(p,8)!==0||ler32(p,12)!==f.tam||p.length!==16+f.tam)throw Error('leitura incompleta do Live '+(i+1));
+    await this.pede(prog(0x0e,u32(0,i)),'terminar leitura');
+    return{...f,corpo:paraTexto(p.subarray(16))};
+  }
+  // Com "vazios", uma posição vazia volta como null em vez de erro.
+  // Lê só as posições pedidas (na troca rápida, só os Lives que mudaram).
+  lerAlguns(area,idx){return this.sessao(area,async()=>{const r=[];for(const i of idx)r[i]=await this.lerLive(i).catch(e=>{if(e.codigo===1)return null;throw e});return r})}
+  lerTodos(area,vazios){return this.sessao(area,async()=>{const r=[];for(let i=0;i<8;i++)r.push(await this.lerLive(i).catch(e=>{if(vazios&&e.codigo===1)return null;throw e}));return r})}
+  // forma 1: por cima, mesmo nome. 2: por cima, nome provisório. 3: apaga e grava de novo.
+  async gravarLive(i,l,agora,forma){
+    const c=paraBytes(l.corpo);
+    if(c.length!==l.tam)throw Error('dados guardados incompletos');
+    if(forma===3&&agora){
+      await this.pede(prog(0x14,u32(0,i)),'apagar o Live '+(i+1));
+      try{await this.criar(i,l,c,agora)}
+      catch(e){
+        if(this.perdido)throw e;
+        log('gravar falhou depois de apagar: '+e.message+'; devolvendo o anterior');
+        await this.criar(i,agora,paraBytes(agora.corpo),agora);
+        throw e;
+      }
+    }else await this.criar(i,l,c,agora,forma===2?'LS'+(i+1)+Date.now()%100000:'');
+  }
+  async criar(i,l,c,agora,provisorio){
+    const nome=texto(provisorio||(agora||l).nome||'Live '+i),cat=(agora||l).cat??0xFFFFFFFF;
+    await this.pede(prog(0x0a,junta(u32(0,i,c.length),texto(l.tipo),u32(0xFFFFFFFF,cat,nome.length),nome)),'criar o Live '+(i+1));
+    try{await this.pede(prog(0x10,junta(u32(0,i,0,c.length),c)),'gravar o Live '+(i+1))}
+    catch(e){if(!this.perdido)await this.pede(prog(0x0e,u32(0,i)),'cancelar').catch(()=>{});throw e}
+    await this.pede(prog(0x0e,u32(0,i)),'concluir o Live '+(i+1));
+  }
+}
+
+/* ---------- MIDI ---------- */
+let midi=null,saida=null,msb=null,lsb=0,atual=-1,pAtual=-1,editando=false,alvo=-1;
+function marcar(n,p=-1){atual=n;pAtual=p;marcarProgs()}
+function midiVai(m,n,l=0){saida.send([0xB0|CANAL,0,m]);saida.send([0xB0|CANAL,32,l]);saida.send([0xC0|CANAL,n])}
+function receber(e){
+  const [s,a,b]=e.data;
+  if(ocupado)return;
+  if(s===(0xB0|CANAL)&&a===0)msb=b;
+  else if(s===(0xB0|CANAL)&&a===32)lsb=b;
+  else if(s===(0xC0|CANAL)){if(msb===1&&a<8)marcar(a);else if(msb===0){const n=lsb*128+a;marcar(-1,n);if(editando&&n<512){mostrarNoMenu(n);avisoProg()}}}
+}
+function portas(){
+  const nord=p=>/nord/i.test(p.name)&&p.state==='connected',tinha=!!saida;
+  saida=[...midi.outputs.values()].find(nord)||null;
+  for(const i of midi.inputs.values())i.onmidimessage=nord(i)?receber:null;
+  $('conectar').hidden=!!saida;
+  if(ocupado)return;
+  if(saida&&!tinha){diz('Nord conectado');log('MIDI: '+saida.name+' '+saida.state)}
+  if(!saida&&tinha)log('MIDI: Nord sumiu');
+  if(!saida){marcar(-1);diz('Nord não encontrado. Confira o cabo.')}
+}
+async function conectar(){
+  if(!navigator.requestMIDIAccess)return diz('Abra no Chrome ou no Edge, no computador.');
+  try{midi=await navigator.requestMIDIAccess();midi.onstatechange=portas;portas()}
+  catch(e){$('conectar').hidden=false;diz('Permita o uso do MIDI e clique em Conectar.')}
+}
+
+/* ---------- Operações ---------- */
+let ocupado=false,sel=-1,confirmando=false,anterior=-1,renomeando=false;
+// Sai do Live antes de mexer: assim o Nord grava os ajustes em andamento
+// e não sobrescreve depois o que foi trocado. No final, volta ao mesmo Live.
+const rapida=()=>dados.rapida!==false;
+async function operar(nome,fn,titulo,lendo){
+  if(ocupado)return;
+  if(!saida)return diz('Nord desconectado. Confira o cabo.');
+  titulando=titulo||'Desfazendo';ocupado=true;modo='';desenhar();diz(nome+' Não mexa no Nord.');log('--- '+nome);
+  const volta=atual<0?0:atual,usb=await usbAberto().catch(e=>({erro:e}));let aberto=false,fora=false,fim='',t1=0;
+  try{
+    if(usb.erro)throw usb.erro;aberto=true;
+    midiVai(0,0);fora=true;t1=performance.now();await espera(rapida()?150:600);
+    const t0=performance.now();
+    const visor=(titulo||'Live Show').normalize('NFD').replace(/[^ -~]/g,'').trim().slice(0,16)||'Live Show';
+    fim=await usb.comVisor(visor,()=>usb.sessao(LIVE,()=>usb.conferirLive(LIVE).then(()=>dados.forma||lendo?fn(usb,LIVE):null)));
+    if(!fim)fim=await fn(usb,LIVE); // primeira vez: descobre a forma de gravar em conversas separadas
+    log(`conversa USB: ${Math.round(performance.now()-t0)} ms`);
+  }catch(e){
+    log('ERRO '+e.name+': '+e.message);
+    fim=e.inativo?'Toque em Ativar Nord, no alto da tela.':e.name==='NotFoundError'?'Nenhum Nord escolhido na janela. Tente de novo.'
+      :/claim|access denied|open/i.test(e.message)&&!aberto?'A USB do Nord está ocupada ou bloqueada. Feche o Nord Sound Manager e tente de novo. Se continuar, copie o relatório.'
+      :'Não deu certo: '+e.message+'. Copie o relatório.';
+  }
+  if(aberto&&usb.perdido)await largarUsb();
+  if(fora&&saida){if(!rapida())await espera(200);try{midiVai(1,volta);marcar(volta);log(`fora do Live: ${Math.round(performance.now()-t1)} ms`)}catch(e){log('volta: '+e.message)}}
+  log(fim);ocupado=false;desenhar();diz(fim);
+}
+const iguais=(a,b)=>a.corpo===b.corpo;
+const ok8=(d,q)=>d.every((l,i)=>q[i]?l&&iguais(l,q[i]):!l);
+// Descobre, só com o Live 8 e o próprio conteúdo dele, qual forma de gravar o Nord aceita.
+async function provar(usb,area,agora){
+  if(!agora[7])return 3;
+  for(const forma of [1,2,3]){
+    if(forma===3&&!window.confirm('O Nord não aceitou gravar por cima do Live 8.\n\nPara continuar, preciso apagar o Live 8 e gravar o mesmo conteúdo de novo. Se algo falhar, ele pode ficar vazio até você restaurar o backup .ns4b.\n\nVocê tem o backup e quer continuar?'))throw Error('parei a pedido, e nada foi trocado');
+    if(forma===3){dados.sujo=true;guardar()}
+    try{await usb.sessao(area,()=>usb.gravarLive(7,agora[7],agora[7],forma))}
+    catch(e){log(`forma ${forma}: ${e.message}`);if(!(e instanceof Recusa)||usb.perdido||forma===3)throw e;continue}
+    const d=await usb.lerTodos(area,true);
+    log(`forma ${forma}: aceita, Live 8 agora é ${d[7]?d[7].nome:'vazio'}`);
+    if(!ok8(d,agora))throw Error('o teste de gravação no Live 8 não conferiu, então parei');
+    if(d[7].nome===agora[7].nome)return forma;
+  }
+}
+async function trocar(usb,area,novos,guardarAntes){
+  const agora=await usb.lerTodos(area,true);
+  log('agora: '+agora.map(l=>l?`${l.nome}/cat ${l.cat}`:'vazio').join(', '));
+  novos.forEach((l,i)=>{const a=agora[i];if(a&&(l.tipo!==a.tipo||l.versao!==a.versao||l.tam!==a.tam))throw Error('este conjunto foi salvo com outra versão do sistema do Nord, então não gravei nada')});
+  // Depois de uma troca que falhou, a cópia anterior boa não é substituída.
+  if(guardarAntes&&!dados.sujo&&agora.every(Boolean))dados.antes=agora;
+  if(!guardar())throw Error('o navegador não guardou a cópia de segurança, então não gravei nada');
+  if(!dados.forma){dados.forma=await provar(usb,area,agora);guardar();log('forma escolhida: '+dados.forma)}
+  const mudar=novos.map((l,i)=>i).filter(i=>!agora[i]||!iguais(novos[i],agora[i]));
+  log('Lives a trocar: '+(mudar.map(i=>i+1).join(', ')||'nenhum'));
+  if(mudar.length){
+    dados.sujo=true;guardar();
+    await usb.sessao(area,async()=>{for(const i of mudar)await usb.gravarLive(i,novos[i],agora[i],dados.forma)});
+    const d=rapida()?await usb.lerAlguns(area,mudar):await usb.lerTodos(area,true);
+    const ruins=(rapida()?mudar:d.map((l,i)=>i)).filter(i=>!d[i]||!iguais(d[i],novos[i]));
+    if(ruins.length)throw Error('a conferência falhou no Live '+ruins.map(i=>i+1).join(', ')+'. Use Desfazer última troca');
+  }
+  log('conferido na memória do Nord');dados.sujo=false;guardar();
+  return mudar.length;
+}
+const salvarEm=n=>operar(`Salvando em ${nomeDe(n)}...`,async(usb,area)=>{
+  const t0=performance.now(),lives=await usb.lerTodos(area);
+  log('lidos: '+lives.map(l=>`${l.nome}/${l.tipo}/v${l.versao}/${l.tam}`).join(' '));
+  dados.shows[n]={quando:Date.now(),lives};sel=n;
+  log(`tempo ${Math.round(performance.now()-t0)} ms`);
+  return guardar()?`${nomeDe(n)} salvo.`:`${nomeDe(n)} lido, mas o navegador não guardou. Clique em Guardar cópia em arquivo.`;
+},nomeDe(n),true);
+const carregar=n=>operar(`Carregando ${nomeDe(n)}...`,async(usb,area)=>{
+  const t0=performance.now();sel=-1;
+  const q=await trocar(usb,area,dados.shows[n].lives,true);sel=n;
+  log(`tempo ${Math.round(performance.now()-t0)} ms`);
+  return q?`${nomeDe(n)} está no Nord.`:`${nomeDe(n)} já estava no Nord.`;
+},nomeDe(n));
+
+// Só leitura: busca no Nord o nome do programa.
+let usbFixo=null;
+const nordAtivo=()=>!!(saida&&usbFixo&&!usbFixo.perdido);
+// Botão Ativar Nord: libera o MIDI e a USB de uma vez, com um toque (o navegador exige o toque).
+async function ativarNord(){
+  if(ocupado)return;
+  titulando='Ativando o Nord';ocupado=true;desenhar();
+  let txt='';
+  try{
+    if(!midi&&navigator.requestMIDIAccess){midi=await navigator.requestMIDIAccess();midi.onstatechange=portas}
+    if(midi)portas();
+    log('ativar: MIDI '+(saida?saida.name:'sem Nord')+'; saídas: '+(midi?[...midi.outputs.values()].map(o=>o.name+'/'+o.state).join(', '):'nenhuma'));
+    await largarUsb();
+    const u=await usbAberto(true);
+    txt=saida?'Nord ativado':'USB ok, mas o MIDI não achou o Nord';
+  }catch(e){
+    log('ativar: '+e.name+' '+e.message);
+    txt=e.name==='NotFoundError'?'Escolha o Nord na janela que abre':!navigator.usb?'Este navegador não acessa a USB':'USB: '+e.message;
+  }
+  ocupado=false;msg=txt;desenhar();
+}
+async function usbAberto(janela){
+  if(usbFixo&&!usbFixo.perdido&&usbFixo.d&&usbFixo.d.opened)return usbFixo;
+  await largarUsb();
+  const u=new Usb();u.janela=!!janela;await u.abrir();usbFixo=u;return u;
+}
+async function largarUsb(){const u=usbFixo;usbFixo=null;if(u)await u.fechar()}
+if(navigator.usb&&navigator.usb.addEventListener)navigator.usb.addEventListener('disconnect',()=>{usbFixo=null});
+addEventListener('pagehide',()=>{largarUsb()});
+async function nomeNoNord(n){
+  let usb,aberto=false;
+  try{
+    usb=await usbAberto();aberto=true;
+    return await usb.sessao(6,async()=>{
+      const p=await usb.pede(prog(0),'lista de áreas');let o=1,nome='';
+      for(let i=0;i<=6;i++){const t=ler32(p,o);nome=new TextDecoder().decode(p.subarray(o+4,o+4+t)).trim();o+=4+t+29}
+      return nome==='Program'?(await usb.info(n&63,n>>6)).nome:'';
+    });
+  }catch(e){log('nome do programa: '+e.message);return e.codigo===1?null:''}
+  finally{if(aberto&&usb.perdido)await largarUsb()}
+}
+
+/* ---------- Tela 320x240, como na placa ---------- */
+var modo='',aba='live',ed={l:0,p:0,n:0},txt='',num=false,nomeAlvo=null,pergunta=null;
+const codigo=n=>'ABCDEFGH'[n>>6]+':'+((n>>3&7)+1)+((n&7)+1),doMenu=()=>ed.l*64+ed.p*8+ed.n;
+function mostrarNoMenu(n){ed={l:n>>6,p:n>>3&7,n:n&7}}
+function avisoProg(){desenhar()}
+function marcarProgs(){desenhar()}
+const T=$('tela');
+function B(x,y,w,h,t,f,cl,sub,fs){const b=document.createElement('button');b.style.cssText=`left:${x}px;top:${y}px;width:${w}px;height:${h}px;font-size:${fs||14}px`;b.textContent=t;if(cl)b.className=cl;if(sub){const s=document.createElement('small');s.textContent=sub;b.append(s)}b.onclick=()=>{if(!ocupado)f()};T.append(b)}
+function P(x,y,w,h,t,fs,cl){const p=document.createElement('p');p.style.cssText=`left:${x}px;top:${y}px;width:${w}px;height:${h}px;font-size:${fs||13}px`;p.textContent=t;if(cl)p.className=cl;T.append(p)}
+function ir(m,t){modo=m;if(t)msg=t;desenhar()}
+function perguntar(t,f){pergunta={t,f};desenhar()}
+function desenhar(){
+  editando=modo==='prog'||modo==='onde';renomeando=modo==='ren'||modo==='nome';confirmando=modo==='salvar'||!!pergunta;
+  T.textContent='';
+  if(ocupado){P(10,60,300,70,titulando,30,'c');P(10,140,300,40,'Aguarde. Não mexa no Nord.',16,'c');return}
+  if(aviso){P(14,10,292,170,aviso,17,'c');B(110,190,100,40,'OK',()=>{aviso='';desenhar()},'','',18);return}
+  if(pergunta){const q=pergunta;P(14,20,292,120,q.t,20,'c');B(20,170,130,50,'Cancelar',()=>{pergunta=null;ir('','Cancelado')},'vazio','',17);B(170,170,130,50,'Confirmar',()=>{pergunta=null;modo='';q.f()},'s','',17);return}
+  if(modo==='nome')return teclado();
+  if(modo==='prog')return escolher();
+  B(6,4,80,26,'Live Show',()=>{aba='live';ir('')},aba==='live'?'on':'vazio','',13);
+  B(90,4,100,26,'Program Show',()=>{aba='prog';ir('')},aba==='prog'?'on':'vazio','',12.5);
+  if(aba==='synth')return telaSynth();
+  B(194,4,56,26,nordAtivo()?'Nord ✓':'Ativar Nord',ativarNord,nordAtivo()?'on':'s','',nordAtivo()?13:11);
+  if(aba==='live'&&dados.antes&&!modo)B(254,4,60,26,'Desfazer',()=>perguntar('Desfazer a última troca de Live Show?',desfazer),'vazio','',11);
+  for(let i=0;i<QTD;i++){
+    const g=[6+(i%3)*104,34+(i/3|0)*86,100,80],s=dados.shows[i],p=dados.progs[i];
+    if(aba==='live')B(...g,nomeDe(i),()=>show(i),i===sel&&s?'on':s?'':'vazio',s?'':'Vazio',17);
+    else B(...g,p?p.nome||codigo(p.n):String(i+1),()=>prog1(i),p&&p.n===pAtual&&!modo?'on':p?'':'vazio',!p?'Vazio':p.nome?codigo(p.n):'',17);
+  }
+  if(modo)B(236,207,78,29,'Cancelar',()=>ir('','Cancelado'),'vazio');
+  else{B(150,207,78,29,aba==='live'?'Salvar':'Editar',()=>aba==='live'?ir('salvar','Salvar em qual Live Show?'):ir('prog'),'s');B(236,207,78,29,'Renomear',()=>ir('ren','Renomear qual?'))}
+  P(8,206,modo?220:138,32,msg,12);
+}
+function show(i){
+  const s=dados.shows[i];
+  if(modo==='ren')return abrirNome(nomeDe(i),t=>{dados.nomes[i]=t&&t!=='Live Show '+(i+1)?t:null});
+  if(modo==='salvar')return s?perguntar(`Substituir ${nomeDe(i)} pelos Lives que estão no Nord agora?`,()=>salvarEm(i)):salvarEm(i);
+  if(!s)return ir('','Vazio. Use Salvar.');
+  carregar(i);
+}
+function desfazer(){operar('Desfazendo a última troca...',async(usb,area)=>{sel=-1;await trocar(usb,area,dados.antes,false);dados.antes=null;guardar();return'Troca desfeita.'})}
+function prog1(i){
+  const p=dados.progs[i];
+  if(modo==='ren')return p?abrirNome(p.nome||'',t=>{p.nome=t}):ir('','Esse botão está vazio.');
+  if(modo==='onde')return salvarProg(i,doMenu());
+  if(!p)return ir('','Vazio. Use Editar.');
+  if(!saida)return diz('Nord desconectado. Confira o cabo.');
+  try{midiVai(0,p.n&127,p.n>>7);log('programa '+codigo(p.n)+' enviado');marcar(-1,p.n);diz(codigo(p.n)+' '+p.nome)}catch(e){diz('Não consegui enviar: '+e.message)}
+}
+async function salvarProg(k,n){
+  const p={n,nome:''};dados.progs[k]=p;let ok=guardar(),nome='';modo='';
+  if(saida&&usbFixo&&!usbFixo.perdido){titulando=codigo(n);ocupado=true;desenhar();nome=await nomeNoNord(n);ocupado=false;if(nome){p.nome=nome;ok=guardar()}}
+  diz(!ok?'O navegador não guardou. Use Guardar cópia em arquivo, abaixo da tela.':nome===null?`Salvo, mas ${codigo(n)} parece vazio no Nord.`:`Salvo: ${codigo(n)}${nome?'':' (sem nome)'}`);
+}
+function escolher(){
+  P(8,4,220,28,'Programa '+codigo(doMenu()),20);B(236,4,78,28,'Cancelar',()=>ir('','Cancelado'),'vazio');
+  [['l','Letra'],['p','1º número'],['n','2º número']].forEach(([k,t],r)=>{P(8,36+r*56,200,14,t,12);for(let i=0;i<8;i++)B(6+i*39,51+r*56,35,36,k==='l'?'ABCDEFGH'[i]:String(i+1),()=>{ed[k]=i;desenhar()},ed[k]===i?'on':'','',18)});
+  B(166,206,148,30,'Escolher botão',()=>ir('onde','Salvar em qual botão?'),'s');
+}
+function abrirNome(t,f){nomeAlvo=f;txt=t.slice(0,16);num=false;ir('nome')}
+function teclado(){
+  const q=document.createElement('p');q.style.cssText='left:6px;top:4px;width:222px;height:32px;background:#fff;color:#111;box-shadow:inset 0 0 0 1.5px #a8101c;border-radius:4px;padding:0 8px;font-size:18px';q.textContent=txt+'|';T.append(q);
+  B(234,4,80,32,'Cancelar',()=>ir('','Nome mantido'),'vazio');
+  const poe=c=>{if(txt.length<16)txt+=txt&&!txt.endsWith(' ')?c.toLowerCase():c;desenhar()};
+  (num?['1234567890','-&+.()!','/:#']:['QWERTYUIOP','ASDFGHJKLÇ','ZXCVBNM']).forEach((l,r)=>[...l].forEach((c,i)=>B(3+i*31.5,42+r*49,29,45,c,()=>poe(c),'','',19)));
+  B(223,140,92,45,'Apagar',()=>{txt=txt.slice(0,-1);desenhar()},'vazio');
+  B(3,191,60,45,num?'ABC':'123',()=>{num=!num;desenhar()},'vazio');
+  B(66,191,154,45,'espaço',()=>{if(txt&&txt.length<16)txt+=' ';desenhar()});
+  B(223,191,92,45,'Salvar',()=>{nomeAlvo(txt.trim());const ok=guardar();ir('',ok?'Nome salvo':'O navegador não guardou.')},'s');
+}
+
+/* ---------- Synth: A, B e C controlam o Nord; Extern A, B e C tocam no celular ---------- */
+const CC_NORD=[43,37,39]; // nível do Synth A, B e C no Nord Stage 4
+const TIMBRES=[
+ {n:'Cordas',o:[['sawtooth',1,-7,.45],['sawtooth',1,7,.45]],f:2400,q:.4,a:.35,d:.4,s:.85,r:.9},
+ {n:'Pad',o:[['triangle',1,0,.6],['sawtooth',1,-9,.22],['sawtooth',2,9,.12]],f:1300,q:.6,a:.7,d:.6,s:.85,r:1.6},
+ {n:'Brass',o:[['sawtooth',1,0,.55],['sawtooth',1,5,.4]],f:1500,q:1.2,a:.06,d:.3,s:.75,r:.25,fe:2800},
+ {n:'Lead',o:[['square',1,0,.4],['sawtooth',1,6,.35]],f:3800,q:2,a:.01,d:.15,s:.9,r:.15},
+ {n:'Sino',o:[['sine',1,0,.6],['sine',3.5,0,.25],['sine',7.1,0,.08]],f:9000,q:.1,a:.005,d:1.6,s:0,r:1.2},
+ {n:'Órgão',o:[['sine',1,0,.45],['sine',2,0,.3],['sine',3,0,.2],['sine',.5,0,.25]],f:9000,q:.1,a:.01,d:.1,s:1,r:.08},
+ {n:'Baixo',o:[['sawtooth',.5,0,.6],['square',.5,-4,.3]],f:900,q:3,a:.005,d:.35,s:.6,r:.12,fe:1400},
+ {n:'Piano FM',o:[['sine',1,0,.6],['triangle',2,3,.2],['sine',4,0,.06]],f:6000,q:.1,a:.004,d:1.1,s:.25,r:.5}];
+dados.synth=Object.assign({v:[100,100,100,0,0,0],t:[0,1,2],sabe:[false,false,false]},dados.synth||{});
+if(dados.synth.v.length<6)dados.synth={v:[...dados.synth.v.slice(0,3),0,0,0],t:[0,1,2],sabe:dados.synth.sabe};
+let ac=null,mestre=null,camadas=[],pedal=false,arrastando=-1;
+function somLigar(){
+  try{
+    if(!ac){
+      ac=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});
+      mestre=ac.createGain();mestre.gain.value=.9;
+      const comp=ac.createDynamicsCompressor();mestre.connect(comp);comp.connect(ac.destination);
+      camadas=[0,1,2].map(()=>{const g=ac.createGain();g.connect(mestre);return{g,vozes:new Map(),presas:new Set()}});
+      volumes();log(`áudio do celular: ${ac.sampleRate} Hz, atraso ${Math.round((ac.baseLatency||0)*1000)} ms`);
+    }
+    if(ac.state!=='running')ac.resume();
+  }catch(e){log('áudio: '+e.message)}
+}
+const volCel=v=>(v/127)**2;
+function volumes(){if(ac)camadas.forEach((c,k)=>c.g.gain.setTargetAtTime(volCel(dados.synth.v[3+k]),ac.currentTime,.02))}
+function notaOn(k,nota,vel){
+  if(!ac||ac.state!=='running'||!dados.synth.v[3+k])return; // volume zero não gasta processamento
+  const c=camadas[k],t=TIMBRES[dados.synth.t[k]],a=ac.currentTime,f=440*2**((nota-69)/12);
+  solta(k,nota,.03);
+  const amp=ac.createGain(),fil=ac.createBiquadFilter(),pico=(vel/127)**1.5*.22;
+  amp.gain.setValueAtTime(0,a);amp.gain.linearRampToValueAtTime(pico,a+t.a);
+  amp.gain.setTargetAtTime(pico*t.s,a+t.a,Math.max(t.d/3,.01));
+  fil.type='lowpass';fil.Q.value=t.q;fil.frequency.setValueAtTime(t.f+(t.fe||0),a);
+  if(t.fe)fil.frequency.setTargetAtTime(t.f,a,.12);
+  const osc=t.o.map(([tipo,razao,det,g])=>{const o=ac.createOscillator(),gg=ac.createGain();o.type=tipo;o.frequency.value=f*razao;o.detune.value=det;gg.gain.value=g;o.connect(gg);gg.connect(fil);o.start(a);return o});
+  fil.connect(amp);amp.connect(c.g);c.vozes.set(nota,{amp,osc});
+  if(c.vozes.size>12)solta(k,c.vozes.keys().next().value,.05);
+}
+function solta(k,nota,rel){
+  const c=camadas[k],v=c&&c.vozes.get(nota);if(!v)return;
+  c.vozes.delete(nota);c.presas.delete(nota);
+  const a=ac.currentTime,r=rel??TIMBRES[dados.synth.t[k]].r;
+  v.amp.gain.cancelScheduledValues(a);v.amp.gain.setValueAtTime(v.amp.gain.value,a);v.amp.gain.setTargetAtTime(0,a,Math.max(r/4,.005));
+  v.osc.forEach(o=>o.stop(a+r*1.5+.05));
+}
+function notaOff(k,nota){const c=camadas[k];if(!c)return;if(pedal&&c.vozes.has(nota))c.presas.add(nota);else solta(k,nota)}
+function silenciar(){camadas.forEach((c,k)=>[...c.vozes.keys()].forEach(n=>solta(k,n,.05)))}
+// Recebe do Nord: notas, pedal de sustain e os faders de nível do synth.
+function synthMidi(s,a,b){
+  if((s&15)!==CANAL)return false;
+  const t=s&0xF0;
+  if(t===0x90&&b>0){for(let k=0;k<3;k++)notaOn(k,a,b);return true}
+  if(t===0x80||t===0x90){for(let k=0;k<3;k++)notaOff(k,a);return true}
+  if(t===0xB0&&a===64){pedal=b>=64;if(!pedal)camadas.forEach((c,k)=>[...c.presas].forEach(n=>solta(k,n)));return true}
+  if(t===0xB0&&(a===120||a===123)){silenciar();return true}
+  const i=t===0xB0?CC_NORD.indexOf(a):-1;
+  if(i>=0){dados.synth.v[i]=b;dados.synth.sabe[i]=true;if(aba==='synth'&&arrastando<0&&!ocupado)desenhar();return true}
+  return false;
+}
+function mudarVolume(i,v){
+  if(v===dados.synth.v[i])return;
+  dados.synth.v[i]=v;
+  if(i<3){dados.synth.sabe[i]=true;if(saida)try{saida.send([0xB0|CANAL,CC_NORD[i],v])}catch(e){log('fader: '+e.message)}}
+  else{volumes();if(!v)camadas[i-3]&&[...camadas[i-3].vozes.keys()].forEach(n=>solta(i-3,n,.05))}
+}
+function telaSynth(){
+  const sv=dados.synth,LEDS=13,H=156,Y=78;
+  for(let i=0;i<6;i++){
+    const x=4+i*53,ext=i>2,nome=(ext?'Extern ':'Synth ')+'ABC'[i%3];
+    P(x,33,49,12,ext?'Extern':'Synth',11,'c');P(x,45,49,14,'ABC'[i%3],14,'c');
+    // Fader no estilo do Nord: fenda escura, botão e coluna de luzinhas que sobem e descem.
+    const trilho=document.createElement('div'),fenda=document.createElement('div'),botao=document.createElement('div'),num=document.createElement('span'),nm=document.createElement('span');
+    trilho.style.cssText=`position:absolute;left:${x}px;top:${Y}px;width:49px;height:${H}px;touch-action:none;cursor:pointer`;
+    fenda.style.cssText='position:absolute;left:21px;top:6px;bottom:6px;width:6px;border-radius:3px;background:#2a2d33;box-shadow:inset 0 1px 2px #000';
+    botao.style.cssText='position:absolute;left:12px;width:24px;height:14px;border-radius:3px;background:linear-gradient(#f6f6f6,#c8c8c8);box-shadow:0 1px 3px #0006,inset 0 -2px 0 #a8101c';
+    const leds=[];
+    for(let k=0;k<LEDS;k++){const l=document.createElement('i');l.style.cssText=`position:absolute;left:4px;width:9px;height:6px;border-radius:2px;top:${H-12-k*((H-18)/(LEDS-1))}px;transition:background .06s,box-shadow .06s`;trilho.append(l);leds.push(l)}
+    num.style.cssText='position:absolute;left:0;right:0;top:-12px;text-align:center;font:700 12px Barlow,system-ui;color:#111';
+    nm.className='nome-timbre';
+    nm.style.cssText='position:absolute;left:34px;top:6px;bottom:6px;width:15px;display:flex;align-items:center;justify-content:center;writing-mode:vertical-rl;transform:rotate(180deg);font:500 11px Barlow,system-ui;color:#a8101c;white-space:nowrap;overflow:hidden;pointer-events:none';
+    nm.textContent='Nome timbre';
+    trilho.setAttribute('role','slider');trilho.setAttribute('aria-label','Volume do '+nome);trilho.tabIndex=0;
+    trilho.append(fenda,botao,nm,num);T.append(trilho);
+    const mostra=()=>{
+      const v=sv.v[i],acesas=Math.round(v/127*LEDS),sabe=ext||sv.sabe[i];
+      leds.forEach((l,k)=>{const on=sabe&&k<acesas;l.style.background=on?'#e3162a':'#f1d5d8';l.style.boxShadow=on?'0 0 4px #ff3b4e':'none'});
+      botao.style.top=(6+(1-v/127)*(H-26))+'px';
+      num.textContent=sabe?Math.round(v/127*100):'?';trilho.setAttribute('aria-valuenow',Math.round(v/127*100));
+    };
+    const pega=e=>{const r=trilho.getBoundingClientRect(),k=r.height/H;mudarVolume(i,Math.max(0,Math.min(127,Math.round((r.bottom-13*k-e.clientY)/((H-26)*k)*127))));mostra()};
+    trilho.onpointerdown=e=>{if(ocupado)return;arrastando=i;trilho.setPointerCapture(e.pointerId);pega(e)};
+    trilho.onpointermove=e=>{if(arrastando===i)pega(e)};
+    trilho.onpointerup=trilho.onpointercancel=()=>{if(arrastando===i){arrastando=-1;guardar()}};
+    trilho.onkeydown=e=>{const d={ArrowUp:6,ArrowDown:-6}[e.key];if(d){mudarVolume(i,Math.max(0,Math.min(127,sv.v[i]+d)));mostra();guardar();e.preventDefault()}};
+    mostra();
+  }
+}
+
+let real=false,mm=matchMedia('(pointer:coarse)').matches?6:3.8;
+try{mm=+localStorage.getItem('mm')||mm}catch(e){}
+function tam(){
+ const max=Math.min(document.documentElement.clientWidth-40,640),w=real?57.6*mm:max,k=w/320;
+ $('caixa').style.width=w+'px';$('caixa').style.height=w*.75+'px';T.style.transform=`scale(${k})`;
+ $('cartao').style.width=53.98*mm+'px';$('cartao').style.maxWidth='none';$('ajuste').max=Math.min(8,(document.documentElement.clientWidth-24)/57.6).toFixed(2);$('ajuste').value=mm;
+ $('calibra').hidden=!real;$('real').setAttribute('aria-pressed',real);$('grande').setAttribute('aria-pressed',!real);
+}
+$('real').onclick=()=>{real=true;tam()};$('grande').onclick=()=>{real=false;tam()};
+$('ajuste').oninput=e=>{mm=+e.target.value;try{localStorage.setItem('mm',mm)}catch(x){}tam()};
+
+$('tempo').value=dados.tempo??1.5;
+$('rapida').value=rapida()?'1':'0';
+$('rapida').onchange=()=>{dados.rapida=$('rapida').value==='1';guardar()};
+$('tempo').onchange=()=>{dados.tempo=+$('tempo').value;guardar()};
+$('conectar').onclick=conectar;
+$('exportar').onclick=()=>{
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({...dados,relatorio:linhas})],{type:'application/json'}));
+  a.download='live-show-inovador.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+};
+$('importar').onclick=()=>$('arquivo').click();
+$('arquivo').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{
+    const d=JSON.parse(await f.text());
+    const ok=l=>Array.isArray(l)&&l.length===8&&l.every(x=>/^ns4/.test(x.tipo)&&paraBytes(x.corpo).length===x.tam);
+    if(!Array.isArray(d.shows)||d.shows.length>QTD||!d.shows.every(s=>s===null||ok(s.lives)))throw Error('arquivo inválido');
+    if(dados.shows.some(Boolean)&&!window.confirm('Trocar os Live Shows e o Program Show desta tela pelos do arquivo?'))return;
+    dados.shows=completa(d.shows);dados.nomes=completa(d.nomes).map(x=>typeof x==='string'?x.slice(0,16):null);if(Array.isArray(d.progs))dados.progs=completa(d.progs).map(p=>p&&Number.isInteger(p.n)&&p.n>=0&&p.n<512?{n:p.n,nome:String(p.nome||'').slice(0,32)}:null);
+    sel=-1;desenhar();diz(guardar()?'Cópia aberta.':'Cópia aberta, mas o navegador não guardou.');
+  }catch(err){diz('Não consegui abrir: '+err.message)}
+};
+$('relatorio').onclick=async()=>{
+  try{await navigator.clipboard.writeText(linhas.join('\n'));diz('Relatório copiado. Cole na conversa.')}
+  catch(e){window.prompt('Copie o texto:',linhas.join(' | '))}
+};
+addEventListener('beforeunload',e=>{if(ocupado)e.preventDefault()});
+addEventListener('resize',tam);desenhar();tam();conectar();
+addEventListener('storage',reler);
+if('serviceWorker' in navigator&&location.protocol==='https:'||location.hostname==='localhost')navigator.serviceWorker&&navigator.serviceWorker.register('sw.js').catch(e=>log('app: '+e.message));
+[300,1500,4000].forEach(ms=>setTimeout(reler,ms));
+</script>
+</body></html>
