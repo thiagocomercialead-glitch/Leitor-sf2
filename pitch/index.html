@@ -80,7 +80,7 @@ ol,ul{margin:4px 0 12px;padding-left:22px}li{margin:4px 0}
 <section><h2>Todos os testes</h2><ul id="indice"></ul>
 <div class="fila" style="margin-top:14px"><button id="copiar" class="forte">Copiar resultado</button><span id="copiado" role="status"></span></div>
 <textarea id="texto" readonly hidden aria-label="Resultado para copiar" style="width:100%;height:180px;margin-top:10px;background:#121315;color:inherit;border-radius:7px;padding:8px"></textarea></section>
-<section><h2>O que passa pelo cabo</h2><p class="fraco">Último controle mexido no Nord: <strong id="ultimo">nenhum</strong></p><p class="fraco" id="eco"></p><div id="log" tabindex="0" aria-label="Mensagens MIDI"></div></section>
+<section><h2>O que passa pelo cabo</h2><p class="fraco">Última nota ouvida do Nord: <strong id="unota">nenhuma</strong></p><p class="fraco">Último controle mexido no Nord: <strong id="ultimo">nenhum</strong></p><p class="fraco" id="eco"></p><div id="log" tabindex="0" aria-label="Mensagens MIDI"></div></section>
 <section><details open><summary>Como faço isso</summary><ol>
 <li>No computador ou no Android, use o Chrome. No iPhone, um app como MIDIWeb Browser ou Web MIDI Browser. O cabo do Nord é o USB de impressora; no celular, com o adaptador OTG.</li>
 <li>Anote ou salve o programa do Nord antes. Os testes mexem nos volumes.</li>
@@ -106,7 +106,7 @@ const TESTES=[
 {id:"pitch",n:"Pitch",p:["Escolha um som no Synth.","Deixe o PSTICK do Synth ligado."],f:["Segure uma nota no Nord e arraste o pitch.","Solte de uma vez."],e:"A nota sobe e desce, e volta afinada ao soltar.",auto:"pitch",x:["sim","Upper","em LO","sim"]},
 {id:"vib",n:"VIB: vibrato",p:["Use um som do Synth com vibrato ligado na roda de modulation."],f:["Toque em VIB e deslize a roda segurando uma nota."],e:"O vibrato aumenta e fica onde você soltou.",auto:"vib",sel:"vib",m:0,x:["1","Vibe","Vibe","1"]},
 {id:"vibe",n:"VIB como no Electro 6: efeito Vibe",p:["No Mod 2 de uma seção, escolha o Vibe e ligue."],f:["Confira se a telinha mostrou EL 6.","Deslize a roda segurando uma nota."],e:"O Vibe fica mais forte ou mais fraco.",auto:"vib",sel:"vib",m:2},
-{id:"rot",n:"ROT: rotary",p:["Ligue o órgão e o Rotary."],f:["Segure um acorde e toque em ROT várias vezes."],e:"O rotary acelera e desacelera. A telinha mostra RÁPIDO ou LENTO.",x:["108","82","108","55"]},
+{id:"rot",n:"ROT: rotary",p:["Ligue o órgão e o Rotary."],pos:1,f:["Segure um acorde no Nord.","Toque nos três botões abaixo, um de cada vez, esperando 3 segundos em cada."],e:"O som muda entre lento, rápido e parado. Anote qual botão faz o quê.",x:["108","82","108","55"]},
 {id:"drv",n:"DRV e EFX",p:["Ligue o órgão com Rotary e o Mod 1."],f:["Toque em DRV e deslize a roda.","Toque em EFX, deslize a roda e toque nele de novo."],e:"O DRV suja o som. O EFX muda e depois liga ou desliga.",auto:"drv",sel:"drv"},
 {id:"dly",n:"DLY e REV",p:["Ligue o Delay e o Reverb."],f:["Toque em DLY e deslize a roda.","Faça o mesmo com REV.","Toque de novo em cada um."],e:"A quantidade muda, e o segundo toque liga ou desliga.",auto:"rev",sel:"rev",x:["93 / 113","103 / 102","93 / 113","93 / 113"]},
 {id:"fil",n:"FIL: filtro do synth",p:["Use um som do Synth que passe pelo filtro."],f:["Toque em FIL e deslize a roda."],e:"O som fica mais fechado ou mais aberto.",auto:"fil",sel:"fil",x:["59","não","73","76"]},
@@ -126,7 +126,7 @@ let rel;function avisa(t){const a=$("alerta");a.textContent=t;a.hidden=false;cle
 /* tela */
 function tela(n,v,frac,lg){rot=n;$("tCena").textContent=cena<0?"":cena+1;$("tNome").textContent=n;$("tValor").textContent=v;$("tLiga").textContent=lg||"";$("tBarra").style.height=Math.max(0,Math.min(1,frac))*100+"%"}
 const acorda=()=>{if($("tela").classList.contains("off")){$("tela").classList.remove("off");return true}return false};
-function pinta(){const f=F[ult];tela(f.n,f.v,f.v/127,ult==="rot"?(f.v>63?"RÁPIDO":"LENTO"):f.ligado===undefined?"":f.ligado?"ON":"OFF");for(const b of document.querySelectorAll(".tec"))b.setAttribute("aria-pressed",b.dataset.k===func);$("roda").setAttribute("aria-valuenow",F[func].v);$("roda").setAttribute("aria-label","Roda, "+F[func].n);$("linha").setAttribute("aria-valuenow",F.pno.v)}
+function pinta(){const f=F[ult];tela(f.n,f.v,f.v/127,ult==="rot"?"POS "+(f.v<43?1:f.v<86?2:3):f.ligado===undefined?"":f.ligado?"ON":"OFF");for(const b of document.querySelectorAll(".tec"))b.setAttribute("aria-pressed",b.dataset.k===func);$("roda").setAttribute("aria-valuenow",F[func].v);$("roda").setAttribute("aria-label","Roda, "+F[func].n);$("linha").setAttribute("aria-valuenow",F.pno.v)}
 function mudaCC(k,v,forca){v=Math.max(0,Math.min(127,Math.round(v)));const f=F[k],m=v!==f.v;f.v=v;ult=k;if(!f.on&&f.ligado!==undefined)f.ligado=v>0;pinta();if((m||forca)&&manda([0xB0|S.g,f.cc,v]))log(`→ ${f.n} ${v}  CC ${f.cc}  canal ${S.g+1}`)}
 /* pitch */
 let up=8192,volta=0,ptCanal=0;
@@ -147,7 +147,7 @@ function faixa(a,qtd,buraco,chave){for(let i=0;i<qtd;i++){if(i===buraco)continue
 faixa($("roda"),18,-1,()=>func);faixa($("linha"),15,-1,()=>"pno");
 /* botões */
 const nrpn=(a,b,v)=>{for(const[n,x]of[[99,a],[98,b],[6,0],[38,v]])manda([0xB0|S.g,n,x])};
-function liga(k){const f=F[k];if(k==="rot"){mudaCC(k,f.v>63?0:127,true);return}
+function liga(k){const f=F[k];if(k==="rot"){mudaCC(k,f.v<43?43:f.v<86?86:0,true);return}
  if(!f.on){if(f.v){f.volta=f.v;mudaCC(k,0)}else mudaCC(k,f.volta||100);f.ligado=f.v>0;pinta();return}
  f.ligado=f.ligado===undefined?false:!f.ligado;const v=f.ligado?127:0;if(f.on.t==="c")manda([0xB0|S.g,f.on.x[0],v]);else nrpn(f.on.x[0],f.on.x[1],v);log(`→ ${f.n} ${f.ligado?"ligado":"desligado"}`);pinta()}
 function fazCena(){cena=(cena+1)%3;const n=cena+1,o=CENAS[cena];for(const k in o){F[k].v=o[k];manda([0xB0|S.g,F[k].cc,o[k]])}pinta();tela("CENA",n,1);log(`→ cena ${n}: órgão ${o.org}, piano ${o.pno}, synth ${o.syn}`)}
@@ -169,7 +169,7 @@ function toca(k){if(!sai){avisa("Conecte ao Nord primeiro.");return}paraAuto();c
 let nr=[0,0];function segue(n,v){if(n===99)nr[0]=v;else if(n===98)nr[1]=v;else for(const k in F){const f=F[k];if(!f.cc)continue;
  if(n===f.cc){f.v=v;ult=k;pinta()}else if(f.on&&(f.on.t==="c"?n===f.on.x[0]:n===38&&nr[0]===f.on.x[0]&&nr[1]===f.on.x[1])){f.ligado=v>0;ult=k;pinta()}}}
 let tp=0;function chega(e){const[st,d1,d2]=e.data;if(st>=0xF0)return;const tipo=st&0xF0,c=st&15,on=tipo===0x90&&d2>0,off=tipo===0x80||(tipo===0x90&&!d2);
- if(tipo===0xB0){log(`← CC ${d1} = ${d2}  canal ${c+1}`);if(![0,32,6,38,98,99].includes(d1))$("ultimo").textContent=`CC ${d1} = ${d2}`;if(c===S.g)segue(d1,d2)}else if(on)log(`← nota ${nota(d1)}  canal ${c+1}`);
+ if(tipo===0xB0){log(`← CC ${d1} = ${d2}  canal ${c+1}`);if(![0,32,6,38,98,99].includes(d1))$("ultimo").textContent=`CC ${d1} = ${d2}`;if(c===S.g)segue(d1,d2)}else if(on)$("unota").textContent=nota(d1)+" às "+new Date().toLocaleTimeString("pt-BR"),log(`← nota ${nota(d1)}  canal ${c+1}`);
  else if(tipo===0xC0){log(`← programa ${d1+1}  canal ${c+1}`);if(S.manter&&c===S.g){clearTimeout(tp);tp=setTimeout(()=>{for(const k of["org","pno","syn"])manda([0xB0|S.g,F[k].cc,F[k].v]);log("→ seus volumes mandados de novo")},400)}}
  if(on&&c!==S.g&&c!==S.a)avisa(`As notas estão chegando pelo canal ${c+1}. Se esse for o Global, escolha ${c+1} em Canal Global.`);
  if(!eco()||c!==S.g||S.g===S.a)return;
@@ -185,6 +185,7 @@ function pTeste(){const t=T(),d=$("teste");d.replaceChildren(el("h4",`Teste ${S.
  d.append(el("strong","Deve acontecer"),el("p",t.e));
  if(t.x){const n=el("div",undefined,"nums");["Stage 4","Electro 5","Electro 6","Electro 7"].forEach((k,i)=>{const c=el("div",k);c.prepend(el("strong",t.x[i]));n.append(c)});d.append(n)}
  if(t.auto){const b=el("button","Tocar sozinho");b.onclick=()=>toca(t.auto);const f=el("div",undefined,"fila");f.append(b,el("span","A página toca um Dó e mexe no controle por 5 segundos.","fraco"));f.style.marginBottom="14px";d.append(f)}
+ if(t.pos){const f=el("div",undefined,"fila");f.style.marginBottom="14px";[0,43,86].forEach((v,i)=>{const b=el("button","Posição "+(i+1));b.onclick=()=>{acorda();paraAuto();func="rot";mudaCC("rot",v,true)};f.append(b)});d.append(f)}
  if(t.manter){const b=el("button","Mandar meus volumes de novo ao trocar");b.setAttribute("aria-pressed",S.manter);b.onclick=()=>{S.manter=!S.manter;salvar();b.setAttribute("aria-pressed",S.manter)};b.style.marginBottom="14px";d.append(b)}
  d.append(el("strong","Funcionou?"));const f=el("div",undefined,"fila");f.style.margin="6px 0 16px";for(const o of OPS){const b=el("button",o);b.setAttribute("aria-pressed",S.res[t.id]===o);b.onclick=()=>{S.res[t.id]=S.res[t.id]===o?undefined:o;salvar();for(const x of f.children)x.setAttribute("aria-pressed",x.textContent===S.res[t.id]);pIndice()};f.append(b)}
  const n=el("div",undefined,"fila"),a=el("button","Anterior"),p=el("button","Próximo teste","forte");a.disabled=S.t===0;p.disabled=S.t===TESTES.length-1;a.onclick=()=>vai(S.t-1);p.onclick=()=>vai(S.t+1);n.append(a,p);d.append(f,n);pIndice()}
@@ -195,11 +196,12 @@ function confere(){const a=$("alerta");a.hidden=!(eco()&&S.g===S.a);if(!a.hidden
 function lista(s,ps,antes){const l=[];ps.forEach(p=>l.push(p));const todos=l.splice(0);l.push(...todos.filter(p=>p.state!=="disconnected"));s.replaceChildren(...l.map(p=>new Option(p.name||"Sem nome",p.id)));if(!l.length)s.add(new Option("Nenhum aparelho",""));const p=l.find(x=>antes&&x.id===antes.id)||l.find(x=>/nord/i.test(x.name||""))||l[0]||null;if(p)s.value=p.id;return p}
 function eEnt(p){if(ent===p)return;if(ent)ent.onmidimessage=null;soltaNotas();ent=p;if(ent)ent.onmidimessage=chega}
 function eSai(p){if(sai===p)return;if(sai&&sai.state!=="disconnected")parar();presas.clear();sai=p}
-function atualiza(){eSai(lista($("saida"),midi.outputs,sai));eEnt(lista($("entrada"),midi.inputs,ent));$("portas").hidden=false;pEst();const m=/electro ?([567])/i.exec(sai&&sai.name||"");if(m)poeModelo(+m[1]-4);else if(/stage/i.test(sai&&sai.name||""))poeModelo(0);if(sai&&/nord/i.test(sai.name||""))mostraModelo("OK")}
+function atualiza(){eSai(lista($("saida"),midi.outputs,sai));eEnt(lista($("entrada"),midi.inputs,ent));$("portas").hidden=false;pEst();const m=/electro ?([567])/i.exec(sai&&sai.name||"");if(m)poeModelo(+m[1]-4);else if(/stage/i.test(sai&&sai.name||""))poeModelo(0);if(T().m!==undefined)poeModelo(T().m);if(sai&&/nord/i.test(sai.name||""))mostraModelo("OK")}
 function pEst(){const e=$("estado");e.className=sai&&ent?"ok":"";e.textContent=sai&&ent?(/nord/i.test(sai.name||"")?"Conectado: ":"Conectado, mas confira se é o Nord: ")+sai.name:sai?"Só consigo mandar; não ouço as teclas.":"Não achei o Nord. Confira o cabo."}
 $("saida").onchange=()=>{eSai(midi.outputs.get($("saida").value)||null);pEst()};$("entrada").onchange=()=>{eEnt(midi.inputs.get($("entrada").value)||null);pEst()};
 $("ligar").onclick=async()=>{const e=$("estado");if(!navigator.requestMIDIAccess){e.textContent="Este navegador não fala com o Nord. Use o Chrome no computador ou no Android. No iPhone, abra este endereço num app como MIDIWeb Browser ou Web MIDI Browser.";return}e.textContent="Aguardando a permissão…";
  try{midi=await navigator.requestMIDIAccess({sysex:false});midi.onstatechange=atualiza;atualiza();$("ligar").textContent="Procurar de novo"}catch(x){e.textContent="Permissão negada. Libere o MIDI ao lado do endereço e tente de novo."}};
+document.addEventListener("visibilitychange",async()=>{if(document.hidden||!midi)return;try{midi=await navigator.requestMIDIAccess({sysex:false});midi.onstatechange=atualiza;atualiza();log("Conexão refeita ao voltar para a página")}catch(e){}});
 addEventListener("pagehide",()=>{if(sai)parar()});
 $("copiar").onclick=async()=>{const l=["Teste do controlador no Nord Stage 4",""];TESTES.forEach((t,i)=>l.push(`${i+1}. ${t.n}: ${S.res[t.id]||"não fiz"}`));l.push("",`Canais: Global ${S.g+1}, Aux KB ${S.a+1}`,`Dedo: ${S.jeito==="pula"?"pula para o dedo":"continua de onde estava"}`);const m=med();if(m!==null)l.push(`Atraso da página: ${m.toFixed(1)} ms`);const t=l.join("\n");
  try{await navigator.clipboard.writeText(t);$("copiado").textContent="Copiado. Cole na conversa."}catch(e){$("texto").value=t;$("texto").hidden=false;$("texto").select();$("copiado").textContent="Copie o texto abaixo."}};
