@@ -102,7 +102,7 @@ const MODELOS=[["ST 4",1],["EL 5",90,ONS("n",2,72)],["EL 6",89,ONS("n",2,72)],["
 function poeModelo(i){modelo=i;const m=MODELOS[i];F.vib.cc=m[1];F.vib.on=m[2]}
 const CENAS=S.cenas||[{org:100,pno:0,syn:0},{org:0,pno:100,syn:0},{org:100,pno:100,syn:100}];
 const TESTES=[
-{id:"conexao",n:"O Nord conversa com o computador",p:["Toque em Conectar ao Nord e aceite a permissão."],f:["Toque algumas teclas do Nord."],e:"As notas aparecem em O que passa pelo cabo, com o número do canal."},
+{id:"conexao",n:"O Nord conversa com o computador",p:["Ligue o Nord e conecte o cabo USB."],f:["Aqui na página, lá em cima, toque em Conectar ao Nord e aceite a permissão.","Toque algumas teclas do Nord."],e:"As notas aparecem em O que passa pelo cabo, com o número do canal."},
 {id:"pitch",n:"Pitch",p:["Escolha um som no Synth.","Deixe o PSTICK do Synth ligado."],f:["Segure uma nota no Nord e arraste o pitch.","Solte de uma vez."],e:"A nota sobe e desce, e volta afinada ao soltar.",auto:"pitch",x:["sim","Upper","em LO","sim"]},
 {id:"vib",n:"VIB: vibrato",p:["Use um som do Synth com vibrato ligado na roda de modulation."],f:["Toque em VIB e deslize a roda segurando uma nota."],e:"O vibrato aumenta e fica onde você soltou.",auto:"vib",sel:"vib",m:0,x:["1","Vibe","Vibe","1"]},
 {id:"vibe",n:"VIB como no Electro 6: efeito Vibe",p:["No Mod 2 de uma seção, escolha o Vibe e ligue."],f:["Confira se a telinha mostrou EL 6.","Deslize a roda segurando uma nota."],e:"O Vibe fica mais forte ou mais fraco.",auto:"vib",sel:"vib",m:2},
