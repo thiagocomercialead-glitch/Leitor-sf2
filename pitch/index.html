@@ -74,7 +74,7 @@ ol,ul{margin:4px 0 12px;padding-left:22px}li{margin:4px 0}
 <div id="roda" class="faixa" role="slider" tabindex="0" aria-label="Roda" aria-valuemin="0" aria-valuemax="127"></div>
 </div>
 <p class="fraco" style="margin-top:12px">MENU: toque troca o modelo; segurar 3 segundos apaga a telinha. CENA: toque passa para a próxima; segurar 3 segundos salva os volumes atuais nela. O número no canto da telinha é a cena em que você está. Com um Electro ligado, a página usa os números do manual dele; no Stage 4, o modelo muda só o jeito do VIB.</p>
-<p class="aviso" style="margin-top:12px"><strong>PITCH: só para Electro 5 e 6.</strong> Ligado, as notas passam pela plaquinha e o pitch funciona no synth. Se o cabo soltar, esse som para; ligue só quando for usar. No Electro 7 e no Stage 4 não precisa. Nesta página, o AUX KB do Nord ainda é ligado à mão.</p>
+<p class="aviso" style="margin-top:12px"><strong>PITCH: só para Electro 5 e 6.</strong> Ligado, as notas passam pela plaquinha e o pitch funciona no synth. Se o cabo soltar, esse som para; ligue só quando for usar. Ele fica lembrado em cada programa. No Electro 7 e no Stage 4 não precisa. Nesta página, o AUX KB do Nord ainda é ligado à mão.</p>
 <h2 style="margin-top:14px">Quando o dedo encosta na roda ou na linha</h2>
 <div class="fila" id="jeito"><button data-j="continua">Continua de onde estava</button><button data-j="pula">Pula para o dedo</button></div>
 </section>
@@ -94,7 +94,7 @@ ol,ul{margin:4px 0 12px;padding-left:22px}li{margin:4px 0}
 </main><script>
 "use strict";
 const $=i=>document.getElementById(i),mem="controlador-nord-3";
-const S=Object.assign({g:0,a:15,jeito:"continua",res:{},t:0,manter:false},(()=>{try{return JSON.parse(localStorage.getItem(mem))||{}}catch(e){return{}}})());
+const S=Object.assign({g:0,a:15,jeito:"continua",res:{},t:0,manter:false,pp:{}},(()=>{try{return JSON.parse(localStorage.getItem(mem))||{}}catch(e){return{}}})());
 const salvar=()=>{try{localStorage.setItem(mem,JSON.stringify(S))}catch(e){}};
 const el=(t,x,c)=>{const n=document.createElement(t);if(x!==undefined)n.textContent=x;if(c)n.className=c;return n};
 const ONS=(t,...x)=>({t,x});
@@ -104,10 +104,10 @@ org:{n:"ORG",cc:13,v:100,on:ONS("c",9)},pno:{n:"PNO",cc:34,v:100,on:ONS("c",33)}
 const MODELOS=[["ST 4",1],["EL 5",90,ONS("n",2,72)],["EL 6",90,ONS("n",2,72)],["EL 7",1]];let modelo=0,real=0;
 /* teclado ligado de verdade: números dos manuais (Electro 5 v1.x Ed. E, Electro 6 v2.6x Ed. J). O 7 ainda sem manual conferido. */
 const C=n=>ONS("c",n),TECLADOS=[Object.fromEntries(Object.entries(F).filter(e=>e[1].cc).map(([k,f])=>[k,[f.cc,f.on]])),
-{vib:[62,C(80)],rot:[82],drv:[111],efx:[63,C(69)],dly:[103,C(94)],rev:[102,C(97)],fil:[37,0,"sw"],org:[13,C(41)],pno:[13,0,"fixo"],syn:[13,C(42)]},
-{vib:[90,C(91)],rot:[108],drv:[117],efx:[86,C(82)],dly:[93,C(97)],rev:[113,C(116)],fil:[73,0,"sw"],org:[13,C(9)],pno:[34,C(33)],syn:[43,C(42)]},
+{vib:[62,C(80)],rot:[82],drv:[111],efx:[63,C(69)],dly:[103,C(94)],rev:[102,C(97)],fil:[34,C(37)],org:[13,C(41)],pno:[13,0,"fixo"],syn:[13,C(42)]},
+{vib:[90,C(91)],rot:[108],drv:[117],efx:[86,C(82)],dly:[93,C(97)],rev:[113,C(116)],fil:[69,C(73)],org:[13,C(9)],pno:[34,C(33)],syn:[43,C(42)]},
 {vib:[1],rot:[55],drv:[115],efx:[86],dly:[93],rev:[113],fil:[76],org:[13,C(9)],pno:[56,C(72)],syn:[43,C(61)]}];
-function usaTeclado(i){real=i;for(const k in TECLADOS[i]){const[c,on,tipo]=TECLADOS[i][k];Object.assign(F[k],{cc:c,on:on||undefined,tipo,ligado:undefined});if(["org","pno","syn"].includes(k))F[k].n=i===1?"MIX":k.toUpperCase()}}
+function usaTeclado(i){if(real!==i)prog="";real=i;for(const k in TECLADOS[i]){const[c,on,tipo]=TECLADOS[i][k];Object.assign(F[k],{cc:c,on:on||undefined,tipo,ligado:undefined});if(["org","pno","syn"].includes(k))F[k].n=i===1?"MIX":k.toUpperCase()}const e=i===1||i===2;F.fil.n=e?"REL":"FIL";F.fil.v=e?64:127}
 function poeModelo(i){if(real){modelo=real;return}modelo=i;const m=MODELOS[i];F.vib.cc=m[1];F.vib.on=m[2]}
 const CENAS=S.cenas||[{org:100,pno:0,syn:0},{org:0,pno:100,syn:0},{org:100,pno:100,syn:100}];
 const TESTES=[
@@ -118,7 +118,7 @@ const TESTES=[
 {id:"rot",n:"ROT: rotary",p:["Ligue o órgão e o Rotary."],pos:1,f:["Segure um acorde no Nord.","Toque nos três botões abaixo, um de cada vez, esperando 3 segundos em cada.","Depois toque em ROT no controle, várias vezes."],e:"O som para, gira devagar e gira rápido. O botão ROT alterna entre LENTO e RÁPIDO.",x:["108","82","108","55"]},
 {id:"drv",n:"DRV e EFX",p:["Ligue o órgão com Rotary e o Mod 1."],f:["Toque em DRV e deslize a roda.","Toque em EFX, deslize a roda e toque nele de novo."],e:"O DRV suja o som. O EFX muda e depois liga ou desliga.",auto:"drv",sel:"drv",x:["110 / 85","111 / 63","117 / 86","115 / 86"]},
 {id:"dly",n:"DLY e REV",p:["Ligue o Delay e o Reverb."],f:["Toque em DLY e deslize a roda.","Faça o mesmo com REV.","Toque de novo em cada um."],e:"A quantidade muda, e o segundo toque liga ou desliga.",auto:"rev",sel:"rev",x:["93 / 113","103 / 102","93 / 113","93 / 113"]},
-{id:"fil",n:"FIL: filtro do synth",p:["Use um som do Synth que passe pelo filtro."],f:["Toque em FIL e deslize a roda."],e:"O som fica mais fechado ou mais aberto.",auto:"fil",sel:"fil",x:["59","37 liga","73 liga","76"]},
+{id:"fil",n:"FIL: filtro do synth",p:["Use um som do Synth que passe pelo filtro."],f:["Toque em FIL e deslize a roda."],e:"O som fica mais fechado ou mais aberto.",auto:"fil",sel:"fil",x:["59","34 Release","69 Release","76"]},
 {id:"vol",n:"ORG e SYN: volumes",p:["Ligue órgão e synth, camada A."],f:["Toque em ORG e deslize a roda.","Faça o mesmo com SYN.","Toque de novo em cada um."],e:"Só aquele som muda. O segundo toque liga ou desliga a seção.",auto:"org",sel:"org",x:["13 / 43","mistura 13","13 / 43","13 / 43"]},
 {id:"pno",n:"Linha: volume do piano",p:["Ligue a seção Piano, camada A."],f:["Deslize o dedo na linha de bolinhas."],e:"Só o piano muda. A telinha mostra PNO.",auto:"pno",x:["34","mistura 13","34","56"]},
 {id:"cena",n:"CENA: função já configurada",p:["Ligue órgão, piano e synth juntos."],f:["Toque um acorde e aperte CENA três vezes.","Ajuste os volumes, segure CENA por 3 segundos e solte.","Passe por todas até voltar na sua."],e:"Um toque troca os três volumes. A telinha mostra SALVO, e a sua cena volta igual."},
@@ -159,14 +159,14 @@ const nrpn=(a,b,v)=>{for(const[n,x]of[[99,a],[98,b],[6,0],[38,v]])manda([0xB0|S.
 function liga(k){const f=F[k];if(f.tipo==="fixo")return;if(k==="rot"){mudaCC(k,f.v<43?43:f.v<86?86:43,true);return}
  if(!f.on){if(f.v){f.volta=f.v;mudaCC(k,0)}else mudaCC(k,f.volta||100);f.ligado=f.v>0;pinta();return}
  f.ligado=f.ligado===undefined?false:!f.ligado;const v=f.ligado?127:0;if(f.on.t==="c")manda([0xB0|S.g,f.on.x[0],v]);else nrpn(f.on.x[0],f.on.x[1],v);log(`→ ${f.n} ${f.ligado?"ligado":"desligado"}`);pinta()}
-function fazCena(){if(real===1){tela("CENA","–",0,"NÃO NO E5");log("CENA não funciona no Electro 5: só existe a mistura entre dois sons");return}cena=(cena+1)%3;const n=cena+1,o=CENAS[cena];for(const k in o){F[k].v=o[k];manda([0xB0|S.g,F[k].cc,o[k]])}pinta();tela("CENA",n,1);log(`→ cena ${n}: órgão ${o.org}, piano ${o.pno}, synth ${o.syn}`)}
-function salvaCena(){if(real===1)return;if(cena<0)cena=0;CENAS[cena]={org:F.org.v,pno:F.pno.v,syn:F.syn.v};S.cenas=CENAS;salvar();const o=CENAS[cena];tela("CENA",cena+1,1,"SALVO");log(`Cena ${cena+1} salva: órgão ${o.org}, piano ${o.pno}, synth ${o.syn}`)}
+function fazCena(){if(real===1){cena=(cena+1)%3;const l=cena!==1,u=cena!==0,n=["LOWER","UPPER","OS DOIS"][cena];manda([0xB0|S.g,41,l?127:0]);manda([0xB0|S.g,42,u?127:0]);F.org.ligado=l;F.syn.ligado=u;tela("CENA",cena+1,1,n);log(`→ cena ${cena+1}: ${n}`);return}cena=(cena+1)%3;const n=cena+1,o=CENAS[cena];for(const k in o){F[k].v=o[k];manda([0xB0|S.g,F[k].cc,o[k]])}pinta();tela("CENA",n,1);log(`→ cena ${n}: órgão ${o.org}, piano ${o.pno}, synth ${o.syn}`)}
+function salvaCena(){if(real===1){tela("CENA",cena<0?"–":cena+1,1,"FIXA NO E5");return}if(cena<0)cena=0;CENAS[cena]={org:F.org.v,pno:F.pno.v,syn:F.syn.v};S.cenas=CENAS;salvar();const o=CENAS[cena];tela("CENA",cena+1,1,"SALVO");log(`Cena ${cena+1} salva: órgão ${o.org}, piano ${o.pno}, synth ${o.syn}`)}
 function mostraModelo(t){tela("MODELO",MODELOS[modelo][0],1,t||"")}
 Object.keys(F).forEach((k,i)=>{const b=el("button",F[k].n,"tec"),l=Math.floor(i/4),c=i%4;b.dataset.k=k;b.style.left=7.1+c*11.2+l*3+"%";b.style.top=69.6+l*11.7+"%";let h=0,longo=false,dorm=false;
  if(k==="menu"||k==="cena"){b.addEventListener("pointerdown",()=>{longo=false;if($("tela").classList.contains("off"))return;h=setTimeout(()=>{longo=true;if(k==="cena")return salvaCena();$("tela").classList.add("off");log("Telinha apagada")},3000)});for(const n of["pointerup","pointerleave"])b.addEventListener(n,()=>clearTimeout(h));b.oncontextmenu=e=>e.preventDefault()}
  b.onclick=()=>{if(longo){longo=false;return}if(acorda())return;paraAuto();if(k==="cena")return fazCena();if(k==="menu"){if(!real)poeModelo((modelo+1)%4);mostraModelo();log("Modelo: "+MODELOS[modelo][0]);return}if(func===k&&ult===k)liga(k);else{func=ult=k;pinta();log("Roda agora: "+F[k].n)}};$("base").append(b)});
 const pPit=()=>$("pit").setAttribute("aria-pressed",pon);
-$("pit").onclick=()=>{if(acorda())return;parar();pon=!pon;pPit();pEco();confere();tela("PITCH",pon?"ON":"OFF",pon?1:0,"E5 E6");log(pon?`Pitch E5 E6 ligado: notas passam pela página, canal ${S.a+1}`:"Pitch E5 E6 desligado: teclado normal")};pPit();
+$("pit").onclick=()=>{if(acorda())return;parar();pon=!pon;if(prog){if(pon)S.pp[prog]=1;else delete S.pp[prog];salvar()}pPit();pEco();confere();tela("PITCH",pon?"ON":"OFF",pon?1:0,"E5 E6");log(pon?`Pitch E5 E6 ligado: notas passam pela página, canal ${S.a+1}`:"Pitch E5 E6 desligado: teclado normal")};pPit();
 $("jeito").onclick=e=>{const j=e.target.dataset.j;if(j){S.jeito=j;salvar();pJeito()}};const pJeito=()=>{for(const b of $("jeito").children)b.setAttribute("aria-pressed",b.dataset.j===S.jeito)};
 function soltaNotas(){for(const[n,c]of presas)manda([0x80|c,n,64]);presas.clear()}
 function parar(){paraAuto();cancelAnimationFrame(volta);soltaNotas();for(const c of new Set([S.g,S.a])){manda([0xE0|c,0,64]);manda([0xB0|c,64,0]);manda([0xB0|c,123,0])}up=8192;pitch(0)}
@@ -179,9 +179,12 @@ function toca(k){if(!sai){avisa("Conecte ao Nord primeiro.");return}paraAuto();c
 /* Nord -> página */
 let nr=[0,0];function segue(n,v){if(n===99)nr[0]=v;else if(n===98)nr[1]=v;else for(const k in F){const f=F[k];if(!f.cc)continue;
  if(n===f.cc){f.v=v;ult=k;pinta()}else if(f.on&&(f.on.t==="c"?n===f.on.x[0]:n===38&&nr[0]===f.on.x[0]&&nr[1]===f.on.x[1])){f.ligado=v>0;ult=k;pinta()}}}
+let msb=0,lsb=0,prog="";
+/* PITCH lembrado por programa. No Electro 6, os bancos 3 e 4 são troca de piano e de sample, não de programa. */
+function trocouProg(n){if(real===2&&(msb===3||msb===4))return;prog=[real,msb,lsb,n].join(":");const q=!!S.pp[prog];if(q===pon)return;if(!q){soltaNotas();pitch(0)}pon=q;pPit();pEco();confere();tela("PITCH",pon?"ON":"OFF",pon?1:0,"E5 E6");log(`PITCH ${pon?"ligado":"desligado"}, como estava neste programa`)}
 const ouvi={};let tp=0;function chega(e){const[st,d1,d2]=e.data;if(st>=0xF0)return;const tipo=st&0xF0,c=st&15,on=tipo===0x90&&d2>0,off=tipo===0x80||(tipo===0x90&&!d2);
- if(tipo===0xB0){log(`← CC ${d1} = ${d2}  canal ${c+1}`);(ouvi[d1]=ouvi[d1]||new Set()).size<10&&ouvi[d1].add(d2);if(![0,32,6,38,98,99].includes(d1))$("ultimo").textContent=`CC ${d1} = ${d2}`;if(c===S.g)segue(d1,d2)}else if(on)$("unota").textContent=nota(d1)+" às "+new Date().toLocaleTimeString("pt-BR"),log(`← nota ${nota(d1)}  canal ${c+1}`);
- else if(tipo===0xC0){log(`← programa ${d1+1}  canal ${c+1}`);if(S.manter&&c===S.g){clearTimeout(tp);tp=setTimeout(()=>{for(const k of["org","pno","syn"])manda([0xB0|S.g,F[k].cc,F[k].v]);log("→ seus volumes mandados de novo")},400)}}
+ if(tipo===0xB0){log(`← CC ${d1} = ${d2}  canal ${c+1}`);(ouvi[d1]=ouvi[d1]||new Set()).size<10&&ouvi[d1].add(d2);if(![0,32,6,38,98,99].includes(d1))$("ultimo").textContent=`CC ${d1} = ${d2}`;if(c===S.g){if(d1===0)msb=d2;else if(d1===32)lsb=d2;else segue(d1,d2)}}else if(on)$("unota").textContent=nota(d1)+" às "+new Date().toLocaleTimeString("pt-BR"),log(`← nota ${nota(d1)}  canal ${c+1}`);
+ else if(tipo===0xC0){log(`← programa ${d1+1}  canal ${c+1}`);if(c===S.g)trocouProg(d1);if(S.manter&&c===S.g){clearTimeout(tp);tp=setTimeout(()=>{for(const k of["org","pno","syn"])manda([0xB0|S.g,F[k].cc,F[k].v]);log("→ seus volumes mandados de novo")},400)}}
  if(on&&c!==S.g&&c!==S.a)avisa(`As notas estão chegando pelo canal ${c+1}. Se esse for o Global, escolha ${c+1} em Canal Global.`);
  if(!eco()||c!==S.g||S.g===S.a)return;
  if(on){if(manda([0x90|S.a,d1,d2])){presas.set(d1,S.a);const dt=performance.now()-e.timeStamp;if(dt>=0&&dt<1000){atrasos.push(dt);if(atrasos.length>200)atrasos.shift();pEco()}}}
