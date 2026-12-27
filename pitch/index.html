@@ -39,7 +39,7 @@ label{display:grid;gap:4px;font-size:14px;color:var(--fraco)}
 #tela span{position:absolute;right:5px;top:6px;bottom:6px;width:8px;border:1px solid #55585c}
 #tela b{position:absolute;left:0;right:0;bottom:0;background:#d8dadc}
 #tela i{position:absolute;left:3px;bottom:3px;min-width:13px;font:700 11px/13px sans-serif;background:#d8dadc;color:#050506;border-radius:2px}#tela i:empty{display:none}
-#tela.off>*{visibility:hidden}
+#tela span{white-space:nowrap}#tela.off>*{visibility:hidden}
 #base,#base *{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}.tec{touch-action:manipulation}@media(max-width:480px){#base .tec{font-size:9px;padding:0}}
 .tec{width:9.4%;height:9.4%;min-height:0;padding:0;font-size:11px;font-weight:700;background:#b9323c;border:1px solid #741a21;border-radius:5px;transform:translate(-50%,-50%);color:#fff}.tec:hover{background:#c93d47}.tec[aria-pressed=true]{background:#fff;color:#7a1820;border-color:#fff}
 .pit{position:absolute;left:2.4%;top:53.5%;width:34.5%;height:10.2%;min-height:0;padding:0;background:#b9323c;border:1px solid #741a21;border-radius:5px;color:#fff;font-size:12px;font-weight:700;line-height:1.15;touch-action:manipulation}.pit small{display:block;font-size:8.5px;font-weight:600}.pit[aria-pressed=true]{background:#fff;color:#7a1820;border-color:#fff}
@@ -161,7 +161,7 @@ function liga(k){const f=F[k];if(f.tipo==="fixo")return;if(k==="rot"){mudaCC(k,f
  if(!f.on){if(f.v){f.volta=f.v;mudaCC(k,0)}else mudaCC(k,f.volta||100);f.ligado=f.v>0;pinta();return}
  f.ligado=f.ligado===undefined?false:!f.ligado;const v=f.ligado?127:0;if(f.on.t==="c")manda([0xB0|S.g,f.on.x[0],v]);else nrpn(f.on.x[0],f.on.x[1],v);log(`→ ${f.n} ${f.ligado?"ligado":"desligado"}`);pinta()}
 function fazCena(){if(real===1){cena=(cena+1)%3;const l=cena!==1,u=cena!==0,n=["LOWER","UPPER","OS DOIS"][cena];manda([0xB0|S.g,41,l?127:0]);manda([0xB0|S.g,42,u?127:0]);F.org.ligado=l;F.syn.ligado=u;tela("CENA",cena+1,1,n);log(`→ cena ${cena+1}: ${n}`);return}cena=(cena+1)%3;const n=cena+1,o=CENAS[cena];for(const k in o){F[k].v=o[k];manda([0xB0|S.g,F[k].cc,o[k]])}pinta();tela("CENA",n,1);log(`→ cena ${n}: órgão ${o.org}, piano ${o.pno}, synth ${o.syn}`)}
-function salvaCena(){if(real===1){tela("CENA",cena<0?"–":cena+1,1,"FIXA NO E5");return}if(cena<0)cena=0;CENAS[cena]={org:F.org.v,pno:F.pno.v,syn:F.syn.v};S.cenas=CENAS;salvar();const o=CENAS[cena];tela("CENA",cena+1,1,"SALVO");log(`Cena ${cena+1} salva: órgão ${o.org}, piano ${o.pno}, synth ${o.syn}`)}
+function salvaCena(){if(real===1){tela("CENA",cena<0?"–":cena+1,1,"FIXA");return}if(cena<0)cena=0;CENAS[cena]={org:F.org.v,pno:F.pno.v,syn:F.syn.v};S.cenas=CENAS;salvar();const o=CENAS[cena];tela("CENA",cena+1,1,"SALVO");log(`Cena ${cena+1} salva: órgão ${o.org}, piano ${o.pno}, synth ${o.syn}`)}
 function mostraModelo(t){tela("MODELO",MODELOS[modelo][0],1,t||"")}
 Object.keys(F).forEach((k,i)=>{const b=el("button",F[k].n,"tec"),l=Math.floor(i/4),c=i%4;b.dataset.k=k;b.style.left=7.1+c*11.2+l*3+"%";b.style.top=69.6+l*11.7+"%";let h=0,longo=false,dorm=false;
  if(k==="menu"||k==="cena"){b.addEventListener("pointerdown",()=>{longo=false;if($("tela").classList.contains("off"))return;h=setTimeout(()=>{longo=true;if(k==="cena")return salvaCena();$("tela").classList.add("off");log("Telinha apagada")},3000)});for(const n of["pointerup","pointerleave"])b.addEventListener(n,()=>clearTimeout(h));b.oncontextmenu=e=>e.preventDefault()}
@@ -172,13 +172,13 @@ const ENSINO={1:{cc:[51,50],liga:"No Electro 5: aperte KB SPLIT para ligar. Depo
 2:{cc:[3],liga:"No Electro 6: aperte SHIFT + KBD SPLIT, para ligar o External KBD to LO.",des:"Agora aperte SHIFT + KBD SPLIT de novo, para desligar."}};
 let apr=null,aprT=0;const quadro=t=>{$("apr").textContent=t||"";$("apr").hidden=!t};
 function fimApr(){apr=null;clearTimeout(aprT);quadro("")}
-function aprender(){if(!real||!ENSINO[real]){tela("APRENDER","–",0,"SÓ E5 E6");quadro("Só o Electro 5 e o 6 precisam aprender. Conecte um deles.");setTimeout(()=>{if(!apr)quadro("")},6000);return}
- if(pon){parar();pon=false;pPit();pEco()}apr={passo:1,v:{},on:null};clearTimeout(aprT);aprT=setTimeout(()=>{fimApr();pinta()},120000);tela("APRENDER","1",.5,"LIGUE");quadro("Passo 1 de 2. "+ENSINO[real].liga+" Depois toque em PITCH aqui.");log("Aprender: passo 1")}
+function aprender(){if(!real||!ENSINO[real]){tela("ENSINE","–",0,"SÓ E5 E6");quadro("Só o Electro 5 e o 6 precisam aprender. Conecte um deles.");setTimeout(()=>{if(!apr)quadro("")},6000);return}
+ if(pon){parar();pon=false;pPit();pEco()}apr={passo:1,v:{},on:null};clearTimeout(aprT);aprT=setTimeout(()=>{fimApr();pinta()},120000);tela("ENSINE","1",.5,"LIGUE");quadro("Passo 1 de 2. "+ENSINO[real].liga+" Depois toque em PITCH aqui.");log("Aprender: passo 1")}
 function passoApr(){const e=ENSINO[real],v=apr.v;
- if(apr.passo===1){if(e.cc.some(c=>v[c]===undefined)){tela("APRENDER","1",.5,"NÃO OUVI");quadro("Não ouvi o comando do teclado. "+(real===1&&v[50]!==undefined?"Falta girar o dial, segurando KB SPLIT. Se ele já estava em MIDI Upper Rcv, saia e volte.":e.liga)+" Confira também se o Control Change está em enviar e receber. Depois toque em PITCH.");return}
-  apr={passo:2,v:{},on:e.cc.map(c=>[c,v[c]])};tela("APRENDER","2",1,"DESLIGUE");quadro("Passo 2 de 2. "+e.des+" Depois toque em PITCH aqui.");return}
- const c=e.cc.at(-1),on=apr.on.at(-1)[1];if(v[c]===undefined||v[c]===on){tela("APRENDER","2",1,"NÃO OUVI");quadro("Ainda não ouvi o teclado desligar. "+e.des+" Depois toque em PITCH.");return}
- S.ap[real]={on:apr.on,off:[[c,v[c]]]};salvar();log(`Aprendido: ligar ${apr.on.map(x=>"CC "+x.join(" = ")).join(", ")}; desligar CC ${c} = ${v[c]}`);fimApr();tela("APRENDER","OK",1,"SALVO")}
+ if(apr.passo===1){if(e.cc.some(c=>v[c]===undefined)){tela("ENSINE","1",.5,"NÃO OUVI");quadro("Não ouvi o comando do teclado. "+(real===1&&v[50]!==undefined?"Falta girar o dial, segurando KB SPLIT. Se ele já estava em MIDI Upper Rcv, saia e volte.":e.liga)+" Confira também se o Control Change está em enviar e receber. Depois toque em PITCH.");return}
+  apr={passo:2,v:{},on:e.cc.map(c=>[c,v[c]])};tela("ENSINE","2",1,"DESLIGUE");quadro("Passo 2 de 2. "+e.des+" Depois toque em PITCH aqui.");return}
+ const c=e.cc.at(-1),on=apr.on.at(-1)[1];if(v[c]===undefined||v[c]===on){tela("ENSINE","2",1,"NÃO OUVI");quadro("Ainda não ouvi o teclado desligar. "+e.des+" Depois toque em PITCH.");return}
+ S.ap[real]={on:apr.on,off:[[c,v[c]]]};salvar();log(`Aprendido: ligar ${apr.on.map(x=>"CC "+x.join(" = ")).join(", ")}; desligar CC ${c} = ${v[c]}`);fimApr();tela("ENSINE","OK",1,"SALVO")}
 function configura(on){const a=S.ap[real];if(!a)return;for(const[c,v]of on?a.on:a.off)manda([0xB0|S.g,c,v]);log(`→ teclado configurado: PITCH ${on?"ligado":"desligado"}`)}
 function poePitch(on){pon=on;if(prog){if(on)S.pp[prog]=1;else delete S.pp[prog];salvar()}pPit();pEco();confere();tela("PITCH",on?"ON":"OFF",on?1:0,"E5 E6")}
 /* se alguém ligar ou desligar direto no teclado, a página acompanha */
